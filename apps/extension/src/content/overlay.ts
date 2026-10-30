@@ -40,6 +40,7 @@ export class Overlay {
   private hoverBox!: HTMLDivElement;
   private tag!: HTMLDivElement;
   private regionBox!: HTMLDivElement;
+  private pickedBox!: HTMLDivElement;
   private pill!: HTMLDivElement;
   private pins!: HTMLDivElement;
   private composer: HTMLDivElement | null = null;
@@ -50,6 +51,10 @@ export class Overlay {
   private live = new Map<string, Element | Range>();
   private hoverEl: Element | null = null;
   private down: { x: number; y: number; region: boolean } | null = null;
+  /** The target the composer is about; outlined until save or cancel. */
+  private picked: { p: Pick; scrollX: number; scrollY: number } | null = null;
+  /** Composer top relative to the picked target's top, fixed when it opens. */
+  private composerDy = 0;
   private raf = 0;
   private mo: MutationObserver | null = null;
   private moTimer = 0;
@@ -71,9 +76,10 @@ export class Overlay {
     this.hoverBox = el('div', 'hover');
     this.tag = el('div', 'tag');
     this.regionBox = el('div', 'region');
+    this.pickedBox = el('div', 'picked');
     this.pill = this.buildPill();
-    for (const n of [this.hoverBox, this.tag, this.regionBox, this.pill]) n.hidden = true;
-    this.layer.append(this.pins, this.hoverBox, this.tag, this.regionBox, this.pill);
+    for (const n of [this.hoverBox, this.tag, this.regionBox, this.pickedBox, this.pill]) n.hidden = true;
+    this.layer.append(this.pins, this.pickedBox, this.hoverBox, this.tag, this.regionBox, this.pill);
     root.append(style, this.layer);
     // Presses on our own UI (pill, composer, pins) must not bubble out to the
     // page as events on the host: they'd trip "click outside to close" handlers.
@@ -109,7 +115,7 @@ export class Overlay {
       this.down = null;
       this.busy = false;
       if (this.host) {
-        this.hoverBox.hidden = this.tag.hidden = this.regionBox.hidden = this.pill.hidden = true;
+        this.hoverBox.hidden = this.tag.hidden = this.regionBox.hidden = this.pickedBox.hidden = this.pill.hidden = true;
         this.pins.replaceChildren();
       }
       CSS.highlights?.delete('kalnote');
@@ -309,10 +315,38 @@ export class Overlay {
       this.raf = 0;
       if (this.active) {
         this.paintHover();
+        this.paintPicked();
         this.paintPins();
       }
     });
   };
+
+  /** Viewport rect of the picked target right now, or null once it's gone. */
+  private pickedRect(): Rect | null {
+    const cur = this.picked;
+    if (!cur) return null;
+    if (cur.p.kind === 'region') {
+      // Drawn in viewport coords: move it with the page.
+      return { ...cur.p.rect, x: cur.p.rect.x - (scrollX - cur.scrollX), y: cur.p.rect.y - (scrollY - cur.scrollY) };
+    }
+    if (cur.p.kind === 'element' && !cur.p.el.isConnected) return null;
+    const r = this.viewRect(cur.p);
+    return r.w || r.h ? r : null;
+  }
+
+  /** Keeps the picked outline, and the composer with it, on the target
+   *  through scrolls and resizes. */
+  private paintPicked() {
+    const r = this.pickedRect();
+    if (!this.picked || !r) {
+      this.pickedBox.hidden = true;
+      return;
+    }
+    this.pickedBox.className = `picked ${this.picked.p.kind}`;
+    this.place(this.pickedBox, r);
+    this.pickedBox.hidden = false;
+    if (this.composer) this.placeComposer(r);
+  }
 
   /** Viewport rect of a draft's target, or null when it can't be found. */
   private rectOf(d: Draft): DOMRect | null {
@@ -479,6 +513,8 @@ export class Overlay {
   private async pick(p: Pick) {
     this.busy = true;
     this.hoverBox.hidden = this.tag.hidden = true;
+    this.picked = { p, scrollX, scrollY };
+    this.paintPicked();
     try {
       let rect = this.viewRect(p);
       if (p.kind === 'element' && (rect.y < 0 || rect.y + rect.h > innerHeight || rect.x < 0 || rect.x + rect.w > innerWidth)) {
@@ -499,7 +535,7 @@ export class Overlay {
     } catch (err) {
       console.warn('[kalnote] pick failed', err);
       this.host?.style.removeProperty('visibility');
-      this.busy = false;
+      this.closeComposer();
     }
   }
 
@@ -605,21 +641,31 @@ export class Overlay {
     });
 
     this.layer.append(box);
-    // Below the target if it fits, else above; always on screen.
-    const h = box.offsetHeight || 200;
-    const w = box.offsetWidth || 360;
-    const below = rect.y + rect.h + 10;
-    const top = below + h < innerHeight - 8 ? below : Math.max(8, rect.y - h - 10);
-    box.style.top = `${Math.min(top, innerHeight - h - 8)}px`;
-    box.style.left = `${Math.max(8, Math.min(rect.x, innerWidth - w - 8))}px`;
     this.composer = box;
-    ta.focus();
+    // Opens below the target if it fits, else above, on screen. After that it
+    // keeps this offset from the target, so it scrolls with the page.
+    const r = this.pickedRect() ?? rect;
+    const h = box.offsetHeight || 200;
+    const below = r.y + r.h + 10;
+    const top = below + h < innerHeight - 8 ? below : Math.max(8, r.y - h - 10);
+    this.composerDy = Math.min(top, innerHeight - h - 8) - r.y;
+    this.placeComposer(r);
+    ta.focus({ preventScroll: true });
+  }
+
+  private placeComposer(r: Rect) {
+    const box = this.composer!;
+    const w = box.offsetWidth || 360;
+    box.style.top = `${r.y + this.composerDy}px`;
+    box.style.left = `${Math.max(8, Math.min(r.x, innerWidth - w - 8))}px`;
   }
 
   private closeComposer() {
     this.composer?.remove();
     this.composer = null;
     this.busy = false;
+    this.picked = null;
+    if (this.host) this.pickedBox.hidden = true;
     this.schedule();
   }
 

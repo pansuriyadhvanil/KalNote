@@ -87,6 +87,26 @@
   outline: 1px solid rgb(255 255 255 / 0.7);
 }
 
+/* The picked target while its composer is open: stays until save or cancel. */
+.picked {
+  position: fixed;
+  border: 2px solid var(--coral);
+  background: rgb(255 140 105 / 0.1);
+  border-radius: 3px;
+  box-shadow: 0 0 0 4px rgb(255 140 105 / 0.22);
+}
+.picked.text {
+  border-color: #1f6f43;
+  background: rgb(158 255 191 / 0.3);
+  box-shadow: 0 0 0 4px rgb(31 111 67 / 0.18);
+}
+.picked.region {
+  border: 2px dashed var(--forest);
+  background: rgb(244 211 94 / 0.18);
+  box-shadow: none;
+  outline: 1px solid rgb(255 255 255 / 0.7);
+}
+
 /* Pins: centred on the target's top-left corner. */
 .pin {
   position: fixed;
