@@ -12,7 +12,7 @@ import {
   SunIcon,
   TriangleAlertIcon,
 } from 'lucide-react';
-import type { Bridge, Settings, ThemePref } from '@kalnote/shared/messages';
+import { sessionLabel, type Bridge, type Settings, type ThemePref } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +21,7 @@ import { Switch } from '@/components/ui/switch';
 import { Kbd, LoadingButton } from '@/components/common/primitives';
 import { LAUNCH_COMMAND } from '@/components/common/Notice';
 import type { BridgeState } from '@/components/common/BridgeStatus';
+import { AccountBadge, chosenSession, sessionKey } from '@/components/common/ProjectPicker';
 import { cn } from '@/lib/utils';
 
 export type TestResult = { ok: boolean; message: string } | null;
@@ -150,18 +151,39 @@ function BridgeList({ bridges, bridgeState, settings, onSave }: SettingsTabProps
     );
   }
 
-  const value = settings.targetCwd ?? (bridges.length === 1 ? bridges[0]!.cwd : '');
+  // One row per running session (two can share a folder): the choice is saved as
+  // folder + account, and exactly one row (the first match) shows it.
+  const chosen = chosenSession(bridges, settings.targetCwd, settings.targetAccount);
+  const value = chosen ? sessionKey(chosen) : !settings.targetCwd && bridges.length === 1 ? sessionKey(bridges[0]!) : '';
   return (
-    <RadioGroup value={value} onValueChange={(v) => onSave({ targetCwd: String(v) })} className='gap-0 overflow-hidden rounded-lg border'>
+    <div className='space-y-2'>
+      {settings.targetCwd && !chosen && (
+        <p className='text-muted-foreground flex items-start gap-2 rounded-lg border border-dashed px-3 py-2 text-xs'>
+          <TriangleAlertIcon className='text-gold mt-0.5 size-3.5 shrink-0' />
+          <span>
+            The session you chose, <span className='text-foreground font-mono'>{sessionLabel(settings.targetCwd, settings.targetAccount)}</span>,
+            isn’t running. Notes wait until it is, or pick another below.
+          </span>
+        </p>
+      )}
+    <RadioGroup
+      value={value}
+      onValueChange={(v) => {
+        const b = bridges.find((x) => sessionKey(x) === v);
+        if (b) onSave({ targetCwd: b.cwd, targetAccount: b.account ?? 'default' });
+      }}
+      className='gap-0 overflow-hidden rounded-lg border'
+    >
       {bridges.map((b) => (
         <label
-          key={b.cwd}
-          className='has-data-checked:bg-muted hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 border-b px-3 py-2.5 last:border-0'
+          key={sessionKey(b)}
+          className='has-data-checked:bg-muted hover:bg-muted/50 flex min-w-0 cursor-pointer items-center gap-2.5 border-b px-3 py-2.5 last:border-0'
         >
-          <RadioGroupItem value={b.cwd} />
+          <RadioGroupItem value={sessionKey(b)} />
           <span className='min-w-0 flex-1'>
             <span className='flex items-center gap-1.5'>
               <span className='truncate font-mono text-xs font-medium'>{b.project}</span>
+              <AccountBadge account={b.account} />
               {b.channelConfirmed && (
                 <span className='bg-mint-soft text-foreground rounded px-1 text-[10px] font-medium'>channel confirmed</span>
               )}
@@ -174,6 +196,7 @@ function BridgeList({ bridges, bridgeState, settings, onSave }: SettingsTabProps
         </label>
       ))}
     </RadioGroup>
+    </div>
   );
 }
 

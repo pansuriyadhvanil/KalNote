@@ -3,7 +3,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { listen } from './http';
-import { ensureToken, projectDir, Store } from './store';
+import { accountName, ensureToken, projectDir, Store } from './store';
 import { VERSION } from './version';
 
 // stdout is the MCP transport. Everything human-readable goes to stderr.
@@ -107,6 +107,7 @@ const { port } = await listen({
   store,
   token,
   project,
+  account: accountName(),
   version: VERSION,
   channelConfirmed: () => channelConfirmed,
   onBatch: async (batchId, count) => {

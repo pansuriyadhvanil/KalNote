@@ -1,5 +1,5 @@
 import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon } from 'lucide-react';
-import type { Bridge, HistoryEntry, NoteProject, PanelState, Settings } from '@kalnote/shared/messages';
+import { sessionLabel, type Bridge, type HistoryEntry, type NoteProject, type PanelState, type Settings } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -7,7 +7,6 @@ import { BridgeStatus, type BridgeState } from '@/components/common/BridgeStatus
 import { KalkiMark } from '@/components/common/KalkiMark';
 import { ListSkeleton } from '@/components/common/ListSkeleton';
 import { Kbd } from '@/components/common/primitives';
-import { folderName } from '@/components/common/ProjectPicker';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
 import { HistoryTab } from '@/features/history/HistoryTab';
@@ -38,7 +37,7 @@ export type PanelActions = {
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null) => void;
+  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
 };
 
 export type PanelProps = {
@@ -52,6 +51,8 @@ export type PanelProps = {
   bridges: Bridge[];
   /** The project the Notes tab shows. */
   project: NoteProject | null;
+  /** The chosen session that isn't running (Send is blocked until it is). */
+  missing?: MissingSession | null;
   target: Bridge | null;
   scanning: boolean;
   testing: boolean;
@@ -73,10 +74,13 @@ const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = 
   choose: 'Choose which Claude Code session receives notes.',
 };
 
-function blockedReason(state: BridgeState, project: NoteProject | null): string | null {
+/** A chosen session that isn't running: a project's own one, or the Settings default. */
+export type MissingSession = { cwd: string; account: string | null; from: 'project' | 'settings' };
+
+function blockedReason(state: BridgeState, missing: MissingSession | null | undefined): string | null {
   if (state !== 'session_offline') return BLOCKED[state];
-  const where = project?.targetCwd ? folderName(project.targetCwd) : 'this project’s folder';
-  return `Claude Code isn’t running in ${where}. Start it there, or change where this project sends (⋯).`;
+  const where = missing ? sessionLabel(missing.cwd, missing.account) : 'the chosen session';
+  return `Claude Code isn’t running in ${where}. Start it there, or ${missing?.from === 'project' ? 'change where this project sends (⋯)' : 'pick another session in Settings'}.`;
 }
 
 /**
@@ -173,7 +177,7 @@ export function Panel(p: PanelProps) {
                 pageUrl={state.page.url}
                 mode={mode}
                 active={p.active}
-                blockedReason={blockedReason(p.bridgeState, p.project)}
+                blockedReason={blockedReason(p.bridgeState, p.missing)}
                 now={p.now}
                 loadShot={p.loadShot}
                 onToggleMode={a.onToggleMode}

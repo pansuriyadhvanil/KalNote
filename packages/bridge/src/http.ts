@@ -10,6 +10,7 @@ type Options = {
   store: Store;
   token: string;
   project: string;
+  account: string;
   version: string;
   channelConfirmed: () => boolean;
   /** Called once per newly accepted batch (not for duplicates). */
@@ -78,6 +79,7 @@ export function handler(opts: Options, port: () => number) {
           cwd: opts.project.replaceAll('\\', '/'),
           port: port(),
           channelConfirmed: opts.channelConfirmed(),
+          account: opts.account,
         };
         return json(res, 200, body);
       }

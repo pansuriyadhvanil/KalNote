@@ -17,7 +17,8 @@ const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/batch
 
 const project = mkdtempSync(join(tmpdir(), 'kalnote-proj-'));
 const home = mkdtempSync(join(tmpdir(), 'kalnote-home-'));
-const env = { ...process.env, CLAUDE_PROJECT_DIR: project, KALNOTE_HOME: home };
+// A second Claude account, like `claude-work` (CLAUDE_CONFIG_DIR=~/.claude-work).
+const env = { ...process.env, CLAUDE_PROJECT_DIR: project, KALNOTE_HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude-work') };
 
 let client, port, token;
 const notifications = [];
@@ -195,7 +196,7 @@ test('hook sends a file path when the batch is too long to inline', async () => 
 });
 
 test('a batch can name its KalNote project, and Claude sees it', async () => {
-  assert.equal((await http('GET', '/health')).json.version, '0.2.0'); // the extension sends `project` from 0.2.0 on
+  assert.match((await http('GET', '/health')).json.version, /^0\.([2-9]|\d\d)\./); // the extension sends `project` from 0.2.0 on
   const named = { ...fixture, batchId: 'batch_fixture_0004', project: 'Homepage redesign' };
   assert.equal((await post(named)).status, 202);
   const md = readFileSync(join(project, '.kalnote', 'batches', named.batchId, 'content.md'), 'utf8');
@@ -267,4 +268,9 @@ test('init --global writes the account settings', () => {
     const server = readJson(join(configDir, '.claude.json')).mcpServers?.kalnote;
     assert.deepEqual(server?.args, [cli.replaceAll('\\', '/'), 'serve']);
   }
+});
+
+test('health says which Claude account the session runs under', async () => {
+  // So the extension can tell two sessions in the same folder apart.
+  assert.equal((await http('GET', '/health')).json.account, 'work');
 });

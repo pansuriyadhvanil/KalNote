@@ -26,6 +26,8 @@ export type NoteProject = {
   auto: boolean;
   /** Own Claude Code session; null uses the Settings default. */
   targetCwd: string | null;
+  /** Its Claude account; null/missing: any account in that folder. */
+  targetAccount?: string | null;
   createdAt: string;
 };
 
@@ -63,12 +65,15 @@ export type ThemePref = 'light' | 'dark' | 'system';
 
 export type Settings = {
   token: string;
+  /** Default Claude Code session: its project folder… */
   targetCwd: string | null;
+  /** …and Claude account (two sessions can share a folder). null: any account. */
+  targetAccount: string | null;
   screenshots: boolean;
   theme: ThemePref;
 };
 
-export const DEFAULT_SETTINGS: Settings = { token: '', targetCwd: null, screenshots: true, theme: 'system' };
+export const DEFAULT_SETTINGS: Settings = { token: '', targetCwd: null, targetAccount: null, screenshots: true, theme: 'system' };
 
 export type PageInfo = { tabId: number | null; url: string; title: string; supported: boolean };
 
@@ -113,7 +118,7 @@ export type PanelRequest =
   | { type: 'RENAME_PROJECT'; id: string; name: string }
   | { type: 'DELETE_PROJECT'; id: string } // and its notes
   | { type: 'MOVE_DRAFTS'; ids: string[]; projectId: string }
-  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null };
+  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null; targetAccount: string | null };
 
 export type DiscoverResult = { bridges: Bridge[]; unauthorized: boolean };
 
@@ -218,4 +223,19 @@ export function completion(typed: string, candidates: string[]): string | null {
   const t = typed.toLowerCase();
   const hit = candidates.find((c) => c.length > typed.length && c.toLowerCase().startsWith(t));
   return hit ? hit.slice(typed.length) : null;
+}
+
+/** Folder name of a session's project dir. */
+export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
+
+/** "kalnote · personal": how a chosen session is named in messages. */
+export const sessionLabel = (cwd: string, account?: string | null) => `${folderName(cwd)}${account ? ` · ${account}` : ''}`;
+
+/**
+ * Whether a running bridge is the session the user chose. The folder must
+ * match; the account too when one was chosen (bridges before 0.2.1 don't
+ * report one and count as "default").
+ */
+export function isChosenSession(b: Bridge, cwd: string | null, account: string | null | undefined): boolean {
+  return !!cwd && b.cwd === cwd && (!account || (b.account ?? 'default') === account);
 }

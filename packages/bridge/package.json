@@ -1,6 +1,6 @@
 {
   "name": "kalnote",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "KalNote bridge: delivers the UI notes you write on web pages (with the KalNote Chrome extension) into your running Claude Code session.",
   "type": "module",
   "license": "MIT",

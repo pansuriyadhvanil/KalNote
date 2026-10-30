@@ -69,7 +69,7 @@ export type NotesTabProps = {
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null) => void;
+  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
   /** Fixtures only: start with these selected / this filter / this dialog open. */
   initialSelected?: string[];
   initialFilter?: Filter;
@@ -156,7 +156,7 @@ export function NotesTab(p: NotesTabProps) {
           if (n) setDialog({ kind: 'delete', project: p.project, count: n });
           else p.onDeleteProject(p.project.id);
         }}
-        onSetTarget={(cwd) => p.project && p.onSetProjectTarget(p.project.id, cwd)}
+        onSetTarget={(cwd, account) => p.project && p.onSetProjectTarget(p.project.id, cwd, account)}
       />
       <ProjectDialog
         state={dialog}

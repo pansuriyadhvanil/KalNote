@@ -1,5 +1,5 @@
 import { ChevronDownIcon, EllipsisIcon, FolderIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
-import type { Bridge, NoteProject } from '@kalnote/shared/messages';
+import { folderName, isChosenSession, sessionLabel, type Bridge, type NoteProject } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,7 +17,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
+/** A running session as a menu/radio value: its port, unique while it runs. */
+export const sessionKey = (b: Bridge) => `port:${b.port}`;
+
+/** The one running session a saved choice (folder + account) points at, if any. */
+export const chosenSession = (bridges: Bridge[], cwd: string | null, account: string | null | undefined) =>
+  bridges.find((b) => isChosenSession(b, cwd, account)) ?? null;
+
+/** "work" badge, so two sessions in the same folder can be told apart. */
+export function AccountBadge({ account }: { account?: string }) {
+  if (!account || account === 'default') return null;
+  return <span className='bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px] font-medium'>{account}</span>;
+}
 
 const newestFirst = (a: NoteProject, b: NoteProject) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
@@ -86,12 +97,14 @@ export function ProjectPicker({
   onCreateToday: () => void;
   onRename: () => void;
   onDelete: () => void;
-  onSetTarget: (cwd: string | null) => void;
+  onSetTarget: (cwd: string | null, account: string | null) => void;
 }) {
   const groups = projectGroups(projects, site, counts);
   const todayMissing = !!site && !projects.some((p) => p.auto && p.site === site && p.day === today);
   const label = value?.name ?? (site ? suggestedName : 'Choose a project');
   const target = value?.targetCwd ?? null;
+  const targetAccount = value?.targetAccount ?? null;
+  const running = chosenSession(bridges, target, targetAccount);
 
   return (
     <div className='flex items-center gap-1'>
@@ -107,7 +120,7 @@ export function ProjectPicker({
           {!value && site && <span className='text-muted-foreground text-[10px]'>new</span>}
           {target && (
             <span className='text-muted-foreground max-w-[30%] truncate font-mono text-[10px]' title={target}>
-              → {folderName(target)}
+              → {sessionLabel(target, targetAccount)}
             </span>
           )}
           <ChevronDownIcon className='text-muted-foreground' />
@@ -143,16 +156,24 @@ export function ProjectPicker({
               <SendIcon /> Send notes to
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className='w-64'>
-              <DropdownMenuRadioGroup value={target ?? ''} onValueChange={(v) => onSetTarget(v ? String(v) : null)}>
+              <DropdownMenuRadioGroup
+                value={!target ? '' : running ? sessionKey(running) : 'missing'}
+                onValueChange={(v) => {
+                  if (v === 'missing') return;
+                  const b = bridges.find((x) => sessionKey(x) === v);
+                  onSetTarget(b?.cwd ?? null, b ? (b.account ?? 'default') : null);
+                }}
+              >
                 <DropdownMenuRadioItem value=''>Default session (Settings)</DropdownMenuRadioItem>
                 {bridges.map((b) => (
-                  <DropdownMenuRadioItem key={b.cwd} value={b.cwd} title={b.cwd}>
-                    <span className='truncate font-mono text-xs'>{b.project}</span>
+                  <DropdownMenuRadioItem key={sessionKey(b)} value={sessionKey(b)} title={`${b.cwd} · port ${b.port}`}>
+                    <span className='min-w-0 flex-1 truncate font-mono text-xs'>{b.project}</span>
+                    <AccountBadge account={b.account} />
                   </DropdownMenuRadioItem>
                 ))}
-                {target && !bridges.some((b) => b.cwd === target) && (
-                  <DropdownMenuRadioItem value={target} title={target}>
-                    <span className={cn('truncate font-mono text-xs')}>{folderName(target)}</span>
+                {target && !running && (
+                  <DropdownMenuRadioItem value='missing' title={target}>
+                    <span className={cn('min-w-0 flex-1 truncate font-mono text-xs')}>{sessionLabel(target, targetAccount)}</span>
                     <span className='text-muted-foreground text-[10px]'>not running</span>
                   </DropdownMenuRadioItem>
                 )}

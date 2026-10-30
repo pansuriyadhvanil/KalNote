@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { toMarkdown, type Batch, type BatchState, type BatchStatus } from '@kalnote/shared';
 
 /**
@@ -18,6 +18,13 @@ const RANK: Record<BatchStatus, number> = { accepted: 0, injected: 1, received: 
 
 export function projectDir(): string {
   return process.env.CLAUDE_PROJECT_DIR || process.cwd();
+}
+
+/** Which Claude account this session runs under: CLAUDE_CONFIG_DIR "~/.claude-work" → "work". */
+export function accountName(): string {
+  const dir = process.env.CLAUDE_CONFIG_DIR;
+  if (!dir) return 'default';
+  return basename(dir.replace(/[\\/]+$/, '')).replace(/^\.?claude-?/, '') || 'default';
 }
 
 export class Store {

@@ -773,21 +773,24 @@
       "project": "kalki-travel-web",
       "cwd": "E:/work/kalki-travel-web",
       "port": 8790,
-      "channelConfirmed": true
+      "channelConfirmed": true,
+      "account": "work"
     },
     {
       "version": "0.1.0",
       "project": "kalnote",
       "cwd": "E:/personal-backup/personal/kalnote",
       "port": 8791,
-      "channelConfirmed": false
+      "channelConfirmed": false,
+      "account": "personal"
     },
     {
       "version": "0.1.0",
       "project": "nivrity-crm",
       "cwd": "E:/personal-backup/clients/Nivrity/crm",
       "port": 8792,
-      "channelConfirmed": false
+      "channelConfirmed": false,
+      "account": "work"
     }
   ],
   "settings": {
@@ -850,5 +853,23 @@
     "site": "example.com",
     "projectId": "prj_fx_today",
     "suggestedName": "example.com · 30 Oct 2026"
-  }
+  },
+  "sameFolderBridges": [
+    {
+      "version": "0.2.1",
+      "project": "bridge",
+      "cwd": "/home/dev/kalki/helper/kalnote/packages/bridge",
+      "port": 8791,
+      "channelConfirmed": true,
+      "account": "personal"
+    },
+    {
+      "version": "0.2.1",
+      "project": "bridge",
+      "cwd": "/home/dev/kalki/helper/kalnote/packages/bridge",
+      "port": 8792,
+      "channelConfirmed": false,
+      "account": "work"
+    }
+  ]
 }

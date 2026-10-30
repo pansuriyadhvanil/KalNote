@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toMarkdown } from '@kalnote/shared/markdown';
 import {
+  isChosenSession,
   KEYS,
   type Bridge,
   type DiscoverResult,
@@ -15,7 +16,7 @@ import type { TestResult } from '@/features/settings/SettingsTab';
 import { send } from '@/lib/messaging';
 import { shotUrl } from '@/lib/shots';
 import { applyTheme } from '@/lib/theme';
-import { Panel, type PanelActions, type Tab } from './Panel';
+import { Panel, type MissingSession, type PanelActions, type Tab } from './Panel';
 import { holdSplash } from './splash/runtime';
 
 const POLL_MS = 2000;
@@ -39,22 +40,34 @@ function copyNotes(drafts: Draft[], batchId: string, submittedAt: string, title?
 }
 
 /** Where notes would go: a project's own session (`projectCwd`), else the Settings default. */
+/**
+ * Where notes would go, same rules as the worker's resolveTarget: a project's
+ * own session, else the session chosen in Settings (folder + account), else
+ * the only one running. A chosen session that isn't running blocks sending
+ * (`missing` says which) rather than falling back to another.
+ */
 function bridgeStateOf(
   settings: Settings | undefined,
   scan: DiscoverResult | null,
-  projectCwd: string | null = null,
-): { state: BridgeState; target: Bridge | null } {
-  if (!settings?.token) return { state: 'no_token', target: null };
-  if (!scan) return { state: 'scanning', target: null };
-  if (scan.bridges.length === 0 && scan.unauthorized) return { state: 'bad_token', target: null };
-  if (projectCwd) {
-    const own = scan.bridges.find((b) => b.cwd === projectCwd) ?? null;
-    return { state: own ? 'online' : 'session_offline', target: own };
+  project: { cwd: string; account?: string | null } | null = null,
+): { state: BridgeState; target: Bridge | null; missing: MissingSession | null } {
+  const none = { target: null, missing: null };
+  if (!settings?.token) return { state: 'no_token', ...none };
+  if (!scan) return { state: 'scanning', ...none };
+  if (scan.bridges.length === 0 && scan.unauthorized) return { state: 'bad_token', ...none };
+  if (project) {
+    const own = scan.bridges.find((b) => isChosenSession(b, project.cwd, project.account)) ?? null;
+    if (own) return { state: 'online', target: own, missing: null };
+    return { state: 'session_offline', target: null, missing: { cwd: project.cwd, account: project.account ?? null, from: 'project' } };
   }
-  if (scan.bridges.length === 0) return { state: 'offline', target: null };
-  const target =
-    scan.bridges.find((b) => b.cwd === settings.targetCwd) ?? (scan.bridges.length === 1 ? scan.bridges[0]! : null);
-  return { state: target ? 'online' : 'choose', target };
+  if (scan.bridges.length === 0) return { state: 'offline', ...none };
+  if (settings.targetCwd) {
+    const chosen = scan.bridges.find((b) => isChosenSession(b, settings.targetCwd, settings.targetAccount)) ?? null;
+    if (chosen) return { state: 'online', target: chosen, missing: null };
+    return { state: 'session_offline', target: null, missing: { cwd: settings.targetCwd, account: settings.targetAccount, from: 'settings' } };
+  }
+  if (scan.bridges.length === 1) return { state: 'online', target: scan.bridges[0]!, missing: null };
+  return { state: 'choose', ...none };
 }
 
 /**
@@ -154,7 +167,11 @@ export function App() {
     return state?.projects.find((p) => p.id === id) ?? null;
   }, [viewId, state?.current.projectId, state?.projects]);
 
-  const { state: bridgeState, target } = bridgeStateOf(state?.settings, scan, project?.targetCwd ?? null);
+  const { state: bridgeState, target, missing } = bridgeStateOf(
+    state?.settings,
+    scan,
+    project?.targetCwd ? { cwd: project.targetCwd, account: project.targetAccount } : null,
+  );
   const { state: defaultBridgeState } = bridgeStateOf(state?.settings, scan);
   const active = useMemo(
     () => (activeId ? (state?.history.find((h) => h.batchId === activeId) ?? null) : null),
@@ -210,7 +227,7 @@ export function App() {
       quiet(send({ type: 'DELETE_PROJECT', id }));
     },
     onMoveDrafts: (ids, projectId) => quiet(send({ type: 'MOVE_DRAFTS', ids, projectId })),
-    onSetProjectTarget: (id, targetCwd) => quiet(send({ type: 'SET_PROJECT_TARGET', id, targetCwd })),
+    onSetProjectTarget: (id, targetCwd, targetAccount) => quiet(send({ type: 'SET_PROJECT_TARGET', id, targetCwd, targetAccount })),
     onDeleteHistory: (batchIds) => quiet(send({ type: 'DELETE_HISTORY', batchIds })),
     onSaveSettings: (patch) => {
       if (patch.theme) applyTheme(patch.theme);
@@ -237,6 +254,7 @@ export function App() {
       tab={tab}
       bridgeState={bridgeState}
       defaultBridgeState={defaultBridgeState}
+      missing={missing}
       bridges={scan?.bridges ?? []}
       project={project}
       target={target}

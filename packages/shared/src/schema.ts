@@ -85,6 +85,9 @@ export type BridgeHealth = {
   cwd: string;
   port: number;
   channelConfirmed: boolean;
+  /** Claude account the session runs under ("personal" for CLAUDE_CONFIG_DIR=~/.claude-personal,
+   *  "default" for ~/.claude). Missing from bridges older than 0.2.1. */
+  account?: string;
 };
 
 export { DEFAULT_PORT, PORT_RANGE } from './constants';

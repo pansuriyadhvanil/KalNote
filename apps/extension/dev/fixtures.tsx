@@ -17,6 +17,7 @@ import fx from './fixtures.json';
 const drafts = fx.drafts as PanelState['drafts'];
 const history = fx.history as HistoryEntry[];
 const bridges = fx.bridges as Bridge[];
+const sameFolder = fx.sameFolderBridges as Bridge[];
 const settings = fx.settings as Settings;
 const projects = fx.projects as NoteProject[];
 const current = fx.current as CurrentProject;
@@ -129,6 +130,22 @@ const VARIANTS: Variant[] = [
   { title: 'History', note: 'every status', tab: 'history' },
   { title: 'History empty', tab: 'history', state: { history: [] } },
   { title: 'Settings', note: 'several sessions, none chosen', tab: 'settings', bridgeState: 'choose', bridgesList: bridges, state: { settings: { ...settings, targetCwd: null } } },
+  {
+    title: 'Settings',
+    note: 'same folder, two accounts: work chosen',
+    tab: 'settings',
+    bridgesList: sameFolder,
+    state: { settings: { ...settings, targetCwd: sameFolder[1]!.cwd, targetAccount: 'work' } },
+    extra: { target: sameFolder[1]! },
+  },
+  {
+    title: 'Settings',
+    note: 'chosen session not running',
+    tab: 'settings',
+    bridgeState: 'session_offline',
+    bridgesList: sameFolder,
+    state: { settings: { ...settings, targetCwd: '/home/dev/clients/Nivrity/hrms', targetAccount: 'work' } },
+  },
   { title: 'Settings', note: 'connected + test passed', tab: 'settings', extra: { testResult: { ok: true, message: `Connected to ${bridges[0]!.project} (${bridges[0]!.cwd}) on port 8790.` } } },
   { title: 'Settings', note: 'no session running', tab: 'settings', bridgeState: 'offline' },
   { title: 'Locked page', note: 'chrome:// tab', state: { page: fx.lockedPage } },

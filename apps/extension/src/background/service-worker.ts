@@ -98,7 +98,7 @@ async function deliver(entry: HistoryEntry): Promise<HistoryEntry> {
     // A project with its own session sends there; others use the Settings default.
     const project = (await getProjects()).find((p) => p.id === entry.projectId);
     const projectName = project?.name ?? entry.projectName;
-    const target = await resolveTarget(settings, project?.targetCwd ?? null);
+    const target = await resolveTarget(settings, project?.targetCwd ? { cwd: project.targetCwd, account: project.targetAccount } : undefined);
     next = { ...next, cwd: target.cwd, project: target.project, port: target.port, projectName };
     const batch: Batch = {
       schemaVersion: 1,
@@ -293,7 +293,9 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
 
     case 'SET_PROJECT_TARGET':
       return mutate(async () => {
-        await setProjects((await getProjects()).map((p) => (p.id === msg.id ? { ...p, targetCwd: msg.targetCwd } : p)));
+        await setProjects(
+          (await getProjects()).map((p) => (p.id === msg.id ? { ...p, targetCwd: msg.targetCwd, targetAccount: msg.targetAccount } : p)),
+        );
         return null;
       });
 

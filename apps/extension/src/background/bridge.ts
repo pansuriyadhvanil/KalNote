@@ -1,6 +1,6 @@
 import { DEFAULT_PORT, PORT_RANGE } from '@kalnote/shared/constants';
 import type { Batch, BatchState, BridgeHealth } from '@kalnote/shared/schema';
-import type { Bridge, DiscoverResult, Settings } from '@kalnote/shared/messages';
+import { isChosenSession, sessionLabel, type Bridge, type DiscoverResult, type Settings } from '@kalnote/shared/messages';
 import { PanelError } from './state';
 
 /** Client for the localhost bridge. Runs in the service worker, whose
@@ -34,8 +34,6 @@ export async function discover(token: string): Promise<DiscoverResult> {
   return { bridges: known, unauthorized: results.includes('unauthorized') };
 }
 
-export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
-
 /** Bridges from 0.2.0 accept a batch's `project` name (older ones reject unknown fields). */
 export function takesProjectName(b: Bridge): boolean {
   const [major = 0, minor = 0] = b.version.split('.').map(Number);
@@ -47,25 +45,36 @@ export function takesProjectName(b: Bridge): boolean {
  * not. `projectCwd` is a project's own session: it must be running, with no
  * fallback to another one.
  */
-export async function resolveTarget(settings: Settings, projectCwd: string | null = null): Promise<Bridge> {
+/**
+ * The bridge the user's notes should go to, or a typed error explaining why
+ * not. A chosen session (a project's own, else the Settings default) is a
+ * folder plus, when known, a Claude account: it must be running. Notes never
+ * fall back to some other session.
+ */
+export async function resolveTarget(settings: Settings, project?: { cwd: string | null; account?: string | null }): Promise<Bridge> {
   if (!settings.token) throw new PanelError('Add your bridge token in Settings first.', 'bad_token');
   const { bridges, unauthorized } = await discover(settings.token);
   if (bridges.length === 0 && unauthorized) {
     throw new PanelError('The bridge rejected your token. Paste the one from `kalnote init`.', 'bad_token');
   }
-  if (projectCwd) {
-    const own = bridges.find((b) => b.cwd === projectCwd);
-    if (!own) throw new PanelError(`Claude Code isn’t running in ${folderName(projectCwd)}.`, 'bridge_offline');
+  if (project?.cwd) {
+    const own = bridges.find((b) => isChosenSession(b, project.cwd, project.account));
+    if (!own) throw new PanelError(`Claude Code isn’t running in ${sessionLabel(project.cwd, project.account)}.`, 'bridge_offline');
     return own;
   }
-  if (bridges.length === 0) {
-    throw unauthorized
-      ? new PanelError('The bridge rejected your token. Paste the one from `kalnote init`.', 'bad_token')
-      : new PanelError('Claude Code isn’t running with the KalNote channel.', 'bridge_offline');
+  if (bridges.length === 0) throw new PanelError('Claude Code isn’t running with the KalNote channel.', 'bridge_offline');
+  if (settings.targetCwd) {
+    const chosen = bridges.find((b) => isChosenSession(b, settings.targetCwd, settings.targetAccount));
+    if (!chosen) {
+      throw new PanelError(
+        `The session you chose (${sessionLabel(settings.targetCwd, settings.targetAccount)}) isn’t running. Start it, or pick another in Settings.`,
+        'bridge_offline',
+      );
+    }
+    return chosen;
   }
-  const pick = bridges.find((b) => b.cwd === settings.targetCwd) ?? (bridges.length === 1 ? bridges[0] : undefined);
-  if (!pick) throw new PanelError('Choose which Claude Code session should receive these notes.', 'no_bridge_selected');
-  return pick;
+  if (bridges.length === 1) return bridges[0]!;
+  throw new PanelError('Choose which Claude Code session should receive these notes.', 'no_bridge_selected');
 }
 
 export async function postBatch(port: number, token: string, batch: Batch): Promise<BatchState> {
@@ -87,9 +96,10 @@ export async function postBatch(port: number, token: string, batch: Batch): Prom
   throw new PanelError(`Bridge refused the batch (${res.status}): ${body.issues?.join('; ') ?? body.error ?? 'unknown error'}`);
 }
 
-/** Current delivery state, looking the session up by project dir first. */
+/** Current delivery state: from the session it was sent to, or (if that one
+ *  restarted on another port) a session in the same project dir. */
 export async function fetchState(cwd: string, port: number, token: string, batchId: string): Promise<BatchState | null> {
-  const p = known.find((b) => b.cwd === cwd)?.port ?? port;
+  const p = known.some((b) => b.port === port && b.cwd === cwd) ? port : (known.find((b) => b.cwd === cwd)?.port ?? port);
   try {
     const res = await fetch(`${base(p)}/batches/${batchId}`, { headers: auth(token), signal: AbortSignal.timeout(1500) });
     return res.ok ? ((await res.json()) as BatchState) : null;

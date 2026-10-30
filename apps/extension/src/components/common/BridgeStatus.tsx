@@ -34,7 +34,8 @@ export function BridgeStatus({
   bridge?: Bridge | null;
   onClick?: () => void;
 }) {
-  const label = state === 'online' && bridge ? bridge.project : LABEL[state];
+  const account = bridge?.account && bridge.account !== 'default' ? ` · ${bridge.account}` : '';
+  const label = state === 'online' && bridge ? `${bridge.project}${account}` : LABEL[state];
   const title =
     state === 'online' && bridge
       ? `${bridge.cwd} · port ${bridge.port}${bridge.channelConfirmed ? ' · channel confirmed' : ''}`

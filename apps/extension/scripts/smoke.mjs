@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 
 const root = resolve(import.meta.dirname, '..');
+const localDay = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fx = JSON.parse(readFileSync(join(root, 'dev', 'fixtures.json'), 'utf8'));
 const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
 
@@ -54,7 +56,8 @@ const data = {
   page: fx.page,
   mode: false,
   active: null,
-  projects: fx.projects,
+  // The panel tags today's automatic project by the real date: keep the fixture's "today" project dated today.
+  projects: fx.projects.map((p) => (p.id === 'prj_fx_today' ? { ...p, day: localDay() } : p)),
   current: fx.current,
   ...over,
 };
