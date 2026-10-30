@@ -108,6 +108,7 @@ export function toMarkdown(batch: Batch, shotPaths: Record<string, string> = {},
     '',
     `${batch.annotations.length} annotation${batch.annotations.length === 1 ? '' : 's'} on ${pages.size} page${pages.size === 1 ? '' : 's'} · submitted ${batch.submittedAt}${frameworks.length ? ` · detected ${frameworks.join(', ')}` : ''}`,
   ];
+  if (batch.project) out.push('', `Project: ${code(oneLine(batch.project))}`);
 
   let n = 0;
   for (const [url, list] of pages) {

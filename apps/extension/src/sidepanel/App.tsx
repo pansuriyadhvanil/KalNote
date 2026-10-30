@@ -6,6 +6,7 @@ import {
   type DiscoverResult,
   type Draft,
   type HistoryEntry,
+  type NoteProject,
   type PanelState,
   type Settings,
 } from '@kalnote/shared/messages';
@@ -22,19 +23,35 @@ const SCAN_MS = 10_000;
 
 /** Clipboard copies: same Markdown Claude gets, plus the KalNote signature.
  *  Rejects if the write fails, so the Copy button can show it. */
-function copyNotes(drafts: Draft[], batchId: string, submittedAt: string, title?: string) {
+function copyNotes(drafts: Draft[], batchId: string, submittedAt: string, title?: string, project?: string) {
   const md = toMarkdown(
-    { schemaVersion: 1, batchId, submittedAt, annotations: drafts.map(({ hasShot: _s, ...a }) => a) },
+    {
+      schemaVersion: 1,
+      batchId,
+      submittedAt,
+      annotations: drafts.map(({ hasShot: _s, projectId: _p, ...a }) => a),
+      ...(project ? { project } : {}),
+    },
     {},
     { title, signature: true },
   );
   return navigator.clipboard.writeText(md);
 }
 
-function bridgeStateOf(settings: Settings | undefined, scan: DiscoverResult | null): { state: BridgeState; target: Bridge | null } {
+/** Where notes would go: a project's own session (`projectCwd`), else the Settings default. */
+function bridgeStateOf(
+  settings: Settings | undefined,
+  scan: DiscoverResult | null,
+  projectCwd: string | null = null,
+): { state: BridgeState; target: Bridge | null } {
   if (!settings?.token) return { state: 'no_token', target: null };
   if (!scan) return { state: 'scanning', target: null };
-  if (scan.bridges.length === 0) return { state: scan.unauthorized ? 'bad_token' : 'offline', target: null };
+  if (scan.bridges.length === 0 && scan.unauthorized) return { state: 'bad_token', target: null };
+  if (projectCwd) {
+    const own = scan.bridges.find((b) => b.cwd === projectCwd) ?? null;
+    return { state: own ? 'online' : 'session_offline', target: own };
+  }
+  if (scan.bridges.length === 0) return { state: 'offline', target: null };
   const target =
     scan.bridges.find((b) => b.cwd === settings.targetCwd) ?? (scan.bridges.length === 1 ? scan.bridges[0]! : null);
   return { state: target ? 'online' : 'choose', target };
@@ -54,6 +71,8 @@ export function App() {
   const [testResult, setTestResult] = useState<TestResult>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  // The project the Notes tab shows; null follows the active site's current project.
+  const [viewId, setViewId] = useState<string | null>(null);
   const firstLoad = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -127,7 +146,16 @@ export function App() {
     return () => clearInterval(t);
   }, [rescan]);
 
-  const { state: bridgeState, target } = bridgeStateOf(state?.settings, scan);
+  // A new site in the active tab shows that site's current project again.
+  const site = state?.current.site;
+  useEffect(() => setViewId(null), [site]);
+  const project: NoteProject | null = useMemo(() => {
+    const id = viewId ?? state?.current.projectId;
+    return state?.projects.find((p) => p.id === id) ?? null;
+  }, [viewId, state?.current.projectId, state?.projects]);
+
+  const { state: bridgeState, target } = bridgeStateOf(state?.settings, scan, project?.targetCwd ?? null);
+  const { state: defaultBridgeState } = bridgeStateOf(state?.settings, scan);
   const active = useMemo(
     () => (activeId ? (state?.history.find((h) => h.batchId === activeId) ?? null) : null),
     [activeId, state?.history],
@@ -150,14 +178,39 @@ export function App() {
     },
     onCopy: (batchId) => {
       const h = state?.history.find((x) => x.batchId === batchId);
-      if (h) quiet(copyNotes(h.annotations, h.batchId, h.submittedAt));
+      if (h) quiet(copyNotes(h.annotations, h.batchId, h.submittedAt, undefined, h.projectName));
     },
     onCopyDrafts: (ids) => {
       const picked = state?.drafts.filter((d) => ids.includes(d.id)) ?? [];
       if (!picked.length) return;
       const n = picked.length;
-      return copyNotes(picked, `kn_copy_${Date.now()}`, new Date().toISOString(), `KalNote · ${n} UI note${n === 1 ? '' : 's'}`);
+      return copyNotes(
+        picked,
+        `kn_copy_${Date.now()}`,
+        new Date().toISOString(),
+        `KalNote · ${n} UI note${n === 1 ? '' : 's'}`,
+        project?.name,
+      );
     },
+    onSelectProject: (id) => {
+      setViewId(id);
+      quiet(send({ type: 'SELECT_PROJECT', id }));
+    },
+    onCreateProject: (site, name, opts) => {
+      quiet(
+        send<NoteProject>({ type: 'CREATE_PROJECT', site, name, auto: opts?.auto }).then(async (p) => {
+          if (opts?.moveIds?.length) await send({ type: 'MOVE_DRAFTS', ids: opts.moveIds, projectId: p.id });
+          setViewId(p.id);
+        }),
+      );
+    },
+    onRenameProject: (id, name) => quiet(send({ type: 'RENAME_PROJECT', id, name })),
+    onDeleteProject: (id) => {
+      if (viewId === id) setViewId(null);
+      quiet(send({ type: 'DELETE_PROJECT', id }));
+    },
+    onMoveDrafts: (ids, projectId) => quiet(send({ type: 'MOVE_DRAFTS', ids, projectId })),
+    onSetProjectTarget: (id, targetCwd) => quiet(send({ type: 'SET_PROJECT_TARGET', id, targetCwd })),
     onDeleteHistory: (batchIds) => quiet(send({ type: 'DELETE_HISTORY', batchIds })),
     onSaveSettings: (patch) => {
       if (patch.theme) applyTheme(patch.theme);
@@ -183,7 +236,9 @@ export function App() {
       state={state}
       tab={tab}
       bridgeState={bridgeState}
+      defaultBridgeState={defaultBridgeState}
       bridges={scan?.bridges ?? []}
+      project={project}
       target={target}
       scanning={scanning}
       testing={testing}

@@ -1,11 +1,16 @@
 import {
   KEYS,
   pageKey,
+  pickCurrent,
+  siteOf,
   type CaptureResponse,
   type ContentRequest,
   type CsReadyResponse,
+  type CurrentMap,
   type Draft,
   type FocusResponse,
+  type HistoryEntry,
+  type NoteProject,
   type PanelResponse,
   type SourceHintResponse,
   type ToContent,
@@ -34,6 +39,10 @@ async function ask<T>(msg: ContentRequest): Promise<T> {
 
 let page = pageKey(location.href);
 let all: Draft[] = [];
+// For note suggestions: sent notes, and which project new notes here go into.
+let sent: HistoryEntry[] = [];
+let projects: NoteProject[] = [];
+let currentMap: CurrentMap = {};
 
 const overlay = new Overlay({
   capture: async (rect) =>
@@ -47,6 +56,7 @@ const overlay = new Overlay({
     }
   },
   save: (draft, shotId) => ask<Draft>({ type: 'ANNOTATION_CREATED', draft, shotId }),
+  suggestions: () => suggestions(),
   exit: () => {
     overlay.setMode(false);
     void ask({ type: 'MODE_OFF' }).catch(() => {});
@@ -57,7 +67,11 @@ const showDrafts = () => overlay.setDrafts(all.filter((d) => d.pageUrl === page)
 
 // A FOCUS can arrive right after the SW injects us, before drafts have loaded.
 const ready = (async () => {
-  all = ((await chrome.storage.local.get(KEYS.drafts))[KEYS.drafts] as Draft[] | undefined) ?? [];
+  const r = await chrome.storage.local.get([KEYS.drafts, KEYS.history, KEYS.projects, KEYS.currentProject]);
+  all = (r[KEYS.drafts] as Draft[] | undefined) ?? [];
+  sent = (r[KEYS.history] as HistoryEntry[] | undefined) ?? [];
+  projects = (r[KEYS.projects] as NoteProject[] | undefined) ?? [];
+  currentMap = (r[KEYS.currentProject] as CurrentMap | undefined) ?? {};
   showDrafts();
 })();
 
@@ -100,11 +114,27 @@ const onMessage = (msg: ToContent, _sender: chrome.runtime.MessageSender, reply:
 };
 
 const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-  if (area === 'local' && KEYS.drafts in changes) {
+  if (area !== 'local') return;
+  if (KEYS.history in changes) sent = (changes[KEYS.history]!.newValue as HistoryEntry[] | undefined) ?? [];
+  if (KEYS.projects in changes) projects = (changes[KEYS.projects]!.newValue as NoteProject[] | undefined) ?? [];
+  if (KEYS.currentProject in changes) currentMap = (changes[KEYS.currentProject]!.newValue as CurrentMap | undefined) ?? {};
+  if (KEYS.drafts in changes) {
     all = (changes[KEYS.drafts]!.newValue as Draft[] | undefined) ?? [];
     showDrafts();
   }
 };
+
+/** Earlier notes (unsent and sent) from the project a new note here would be
+ *  filed into, newest first: what the composer completes from. */
+function suggestions(): string[] {
+  const project = pickCurrent(siteOf(location.href), projects, currentMap);
+  if (!project) return []; // first note of the day: nothing to complete from yet
+  const notes = [...all, ...sent.flatMap((h) => h.annotations)]
+    .filter((d) => d.projectId === project.id)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .map((d) => d.note.trim());
+  return [...new Set(notes)];
+}
 
 // SPA navigations (pushState/replaceState/back) without a page load.
 const nav = (window as { navigation?: EventTarget }).navigation;

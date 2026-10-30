@@ -85,6 +85,11 @@ export function HistoryTab({
                   <span className='truncate font-mono text-[11px] font-medium'>{h.project || '—'}</span>
                   <span className='text-muted-foreground ml-auto shrink-0 text-[11px]'>{relativeTime(h.submittedAt, now)}</span>
                 </div>
+                {h.projectName && (
+                  <p className='text-muted-foreground mt-1 truncate text-[11px]' title={h.projectName}>
+                    {h.projectName}
+                  </p>
+                )}
                 <p className='mt-1 line-clamp-2 text-sm leading-snug'>
                   {h.summary ?? h.annotations[0]?.note}
                   {!h.summary && h.annotations.length > 1 && (

@@ -8,7 +8,7 @@ import { ensureToken, projectDir, Store } from './store';
 // stdout is the MCP transport. Everything human-readable goes to stderr.
 const log = (...args: unknown[]) => console.error('[kalnote]', ...args);
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const project = projectDir();
 const store = new Store(project);
 const token = ensureToken();

@@ -45,12 +45,24 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
    - Select text.
    - <kbd>Shift</kbd>+drag a region.
 
-   Write the note and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. <kbd>Esc</kbd> cancels the note; <kbd>Esc</kbd> again leaves annotate mode.
+   Write the note and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. <kbd>Esc</kbd> cancels the note; <kbd>Esc</kbd> again leaves annotate mode. Clicking something else while the note box is open moves the box (and what you typed) to it.
+
+   Typing the start of an earlier note from the same project shows the rest in grey, like Excel's autocomplete; <kbd>Tab</kbd> accepts it. Without a suggestion, <kbd>Tab</kbd> moves to **Save**.
 3. Notes persist across reloads and SPA routes, grouped by page. Click a note in the panel to scroll to its target and flash it; the panel navigates to the page first if needed.
 4. Select notes (one page or several) and click **Send to Claude**. The bar then tracks the batch; **History** keeps every batch, with *Copy as Markdown* and *Send again*.
 5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small KalNote / Kalki Solutions signature. Copy works even when Claude Code isn't running.
 
-Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the target project in **Settings**.
+Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the default session in **Settings**.
+
+### Projects
+
+Notes are filed into projects, shown one at a time with the picker at the top of **Notes**.
+
+- Each site gets a project per day automatically (`example.com · 30 Oct 2026`), created with that day's first note. A new day starts a new one; older projects stay in the picker.
+- **New project…** in the picker adds another for the current site, as many as you like. New notes on that site go into the project you picked, for the rest of the day.
+- The **⋯** menu renames or deletes a project (deleting asks first if it still has notes) and sets **Send notes to**: a project can send to its own Claude Code session instead of the Settings default. If that session isn't running, Send is blocked rather than going elsewhere.
+- Select notes and use **Move to** to move them to another project.
+- The project name travels with the notes: Claude sees `Project: …` at the top of the batch (bridge 0.2.0 or later), and History shows it.
 
 ## Troubleshooting
 

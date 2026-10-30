@@ -1,10 +1,20 @@
 import { useMemo, useState } from 'react';
 import { MousePointerClickIcon } from 'lucide-react';
 import type { AnnotationKind } from '@kalnote/shared/schema';
-import type { Draft, HistoryEntry } from '@kalnote/shared/messages';
+import {
+  autoProjectName,
+  localDay,
+  type Bridge,
+  type CurrentProject,
+  type Draft,
+  type HistoryEntry,
+  type NoteProject,
+} from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState, FilterChip, Kbd } from '@/components/common/primitives';
+import { ProjectDialog, uniqueName, type ProjectDialogState } from '@/components/common/ProjectDialog';
+import { MoveToMenu, ProjectPicker } from '@/components/common/ProjectPicker';
 import { SelectionBar } from '@/components/common/SelectionBar';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NoteRow } from './NoteRow';
@@ -29,6 +39,7 @@ function pathOf(url: string) {
 }
 
 export type NotesTabProps = {
+  /** Every draft; the tab shows the ones in `project`. */
   drafts: Draft[];
   pageUrl: string;
   mode: boolean;
@@ -36,6 +47,12 @@ export type NotesTabProps = {
   blockedReason: string | null;
   now?: number;
   loadShot: ShotLoader;
+  projects: NoteProject[];
+  current: CurrentProject;
+  /** The project shown; null when this site's project for today doesn't exist yet. */
+  project: NoteProject | null;
+  /** Running Claude Code sessions, for a project's "Send notes to". */
+  bridges: Bridge[];
   onToggleMode: () => void;
   onFocus: (id: string) => void;
   onUpdate: (id: string, note: string) => void;
@@ -46,33 +63,48 @@ export type NotesTabProps = {
   onDismissActive: () => void;
   onRetry: (batchId: string) => void;
   onOpenSettings: () => void;
-  /** Fixtures only: start with these selected. */
+  onSelectProject: (id: string) => void;
+  /** `auto`: today's automatic project for the site. `moveIds`: notes to move into it. */
+  onCreateProject: (site: string, name: string, opts?: { auto?: boolean; moveIds?: string[] }) => void;
+  onRenameProject: (id: string, name: string) => void;
+  onDeleteProject: (id: string) => void;
+  onMoveDrafts: (ids: string[], projectId: string) => void;
+  onSetProjectTarget: (id: string, cwd: string | null) => void;
+  /** Fixtures only: start with these selected / this filter / this dialog open. */
   initialSelected?: string[];
   initialFilter?: Filter;
+  initialDialog?: ProjectDialogState;
 };
 
 export function NotesTab(p: NotesTabProps) {
   const [filter, setFilter] = useState<Filter>(p.initialFilter ?? 'all');
   const [picked, setPicked] = useState<Set<string>>(() => new Set(p.initialSelected));
+  const [dialog, setDialog] = useState<ProjectDialogState>(p.initialDialog ?? null);
+  const today = localDay(p.now ? new Date(p.now) : new Date());
 
-  // Drop selections whose drafts were sent or deleted.
-  const selected = useMemo(() => new Set(p.drafts.filter((d) => picked.has(d.id)).map((d) => d.id)), [p.drafts, picked]);
+  // Unsent notes per project, and the shown project's notes.
+  const perProject = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const d of p.drafts) c[d.projectId] = (c[d.projectId] ?? 0) + 1;
+    return c;
+  }, [p.drafts]);
+  const drafts = useMemo(() => (p.project ? p.drafts.filter((d) => d.projectId === p.project!.id) : []), [p.drafts, p.project]);
+
+  // Drop selections whose drafts were sent, deleted, moved, or are in another project.
+  const selected = useMemo(() => new Set(drafts.filter((d) => picked.has(d.id)).map((d) => d.id)), [drafts, picked]);
 
   const counts = useMemo(() => {
-    const c: Record<Filter, number> = { all: p.drafts.length, page: 0, element: 0, text: 0, region: 0 };
-    for (const d of p.drafts) {
+    const c: Record<Filter, number> = { all: drafts.length, page: 0, element: 0, text: 0, region: 0 };
+    for (const d of drafts) {
       c[d.kind]++;
       if (d.pageUrl === p.pageUrl) c.page++;
     }
     return c;
-  }, [p.drafts, p.pageUrl]);
+  }, [drafts, p.pageUrl]);
 
   const visible = useMemo(
-    () =>
-      p.drafts.filter((d) =>
-        filter === 'all' ? true : filter === 'page' ? d.pageUrl === p.pageUrl : d.kind === filter,
-      ),
-    [p.drafts, p.pageUrl, filter],
+    () => drafts.filter((d) => (filter === 'all' ? true : filter === 'page' ? d.pageUrl === p.pageUrl : d.kind === filter)),
+    [drafts, p.pageUrl, filter],
   );
 
   // Group by page, current page first, then most recent activity.
@@ -99,7 +131,45 @@ export function NotesTab(p: NotesTabProps) {
     });
 
   const allVisibleSelected = visible.length > 0 && visible.every((d) => selected.has(d.id));
-  const hiddenCount = p.drafts.length - visible.length;
+  const hiddenCount = drafts.length - visible.length;
+  const site = p.current.site || p.project?.site || '';
+  const newName = () => uniqueName(site ? autoProjectName(site, today) : 'New project', p.projects);
+
+  const projectBar = (
+    <div className='px-3 pt-3'>
+      <ProjectPicker
+        projects={p.projects}
+        counts={perProject}
+        value={p.project}
+        site={p.current.site}
+        suggestedName={p.current.suggestedName}
+        today={today}
+        bridges={p.bridges}
+        onSelect={p.onSelectProject}
+        onCreate={() => setDialog({ kind: 'create', site: p.current.site, name: newName() })}
+        onCreateToday={() => p.onCreateProject(p.current.site, p.current.suggestedName, { auto: true })}
+        onRename={() => p.project && setDialog({ kind: 'rename', project: p.project })}
+        onDelete={() => {
+          if (!p.project) return;
+          const n = perProject[p.project.id] ?? 0;
+          // Only ask when notes would be lost.
+          if (n) setDialog({ kind: 'delete', project: p.project, count: n });
+          else p.onDeleteProject(p.project.id);
+        }}
+        onSetTarget={(cwd) => p.project && p.onSetProjectTarget(p.project.id, cwd)}
+      />
+      <ProjectDialog
+        state={dialog}
+        onClose={() => setDialog(null)}
+        onCreate={(s, name, moveIds) => {
+          p.onCreateProject(s, name, { moveIds });
+          if (moveIds) setPicked(new Set());
+        }}
+        onRename={p.onRenameProject}
+        onDelete={p.onDeleteProject}
+      />
+    </div>
+  );
 
   const bar = (
     <SelectionBar
@@ -119,9 +189,11 @@ export function NotesTab(p: NotesTabProps) {
     />
   );
 
-  if (p.drafts.length === 0) {
+  if (drafts.length === 0) {
+    const name = p.project?.name ?? p.current.suggestedName;
     return (
       <div className='flex h-full flex-col'>
+        {projectBar}
         <EmptyState
           className='my-auto'
           icon={<MousePointerClickIcon />}
@@ -129,7 +201,15 @@ export function NotesTab(p: NotesTabProps) {
           body={
             <>
               Turn on <span className='text-foreground font-medium'>Annotate</span>, then click an element, select text, or
-              Shift-drag a region on the page. Notes stay here until you send them.
+              Shift-drag a region on the page.
+              {name ? (
+                <>
+                  {' '}
+                  Notes go into <span className='text-foreground font-medium'>{name}</span> until you send them.
+                </>
+              ) : (
+                ' Notes stay here until you send them.'
+              )}
             </>
           }
         >
@@ -146,7 +226,9 @@ export function NotesTab(p: NotesTabProps) {
 
   return (
     <div className='flex h-full flex-col'>
-      <div className='flex gap-1 overflow-x-auto px-3 pt-3 pb-0.5'>
+      {projectBar}
+
+      <div className='flex gap-1 overflow-x-auto px-3 pt-2 pb-0.5'>
         {FILTERS.map((f) => (
           <FilterChip key={f.key} active={filter === f.key} count={counts[f.key]} onClick={() => setFilter(f.key)}>
             {f.label}
@@ -159,14 +241,30 @@ export function NotesTab(p: NotesTabProps) {
           {visible.length} note{visible.length === 1 ? '' : 's'}
           {groups.length > 1 ? ` on ${groups.length} pages` : ''}
         </span>
-        <button
-          type='button'
-          className='hover:text-foreground disabled:opacity-50'
-          disabled={visible.length === 0}
-          onClick={() => setMany(visible.map((d) => d.id), !allVisibleSelected)}
-        >
-          {allVisibleSelected ? 'Deselect all' : 'Select all'}
-        </button>
+        <div className='flex items-center gap-3'>
+          {selected.size > 0 && (
+            <MoveToMenu
+              projects={p.projects}
+              counts={perProject}
+              site={site}
+              current={p.project?.id ?? null}
+              today={today}
+              onMove={(id) => {
+                p.onMoveDrafts([...selected], id);
+                setPicked(new Set());
+              }}
+              onMoveToNew={() => setDialog({ kind: 'create', site, name: newName(), moveIds: [...selected] })}
+            />
+          )}
+          <button
+            type='button'
+            className='hover:text-foreground disabled:opacity-50'
+            disabled={visible.length === 0}
+            onClick={() => setMany(visible.map((d) => d.id), !allVisibleSelected)}
+          >
+            {allVisibleSelected ? 'Deselect all' : 'Select all'}
+          </button>
+        </div>
       </div>
 
       {allVisibleSelected && hiddenCount > 0 && (
@@ -175,9 +273,9 @@ export function NotesTab(p: NotesTabProps) {
           <button
             type='button'
             className='font-medium underline underline-offset-2'
-            onClick={() => setMany(p.drafts.map((d) => d.id), true)}
+            onClick={() => setMany(drafts.map((d) => d.id), true)}
           >
-            Select all {p.drafts.length} notes
+            Select all {drafts.length} notes
           </button>
         </div>
       )}

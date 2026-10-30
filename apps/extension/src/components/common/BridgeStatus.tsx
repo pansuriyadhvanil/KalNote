@@ -1,7 +1,8 @@
 import type { Bridge } from '@kalnote/shared/messages';
 import { cn } from '@/lib/utils';
 
-export type BridgeState = 'scanning' | 'online' | 'offline' | 'bad_token' | 'no_token' | 'choose';
+/** `session_offline`: the viewed project has its own Claude Code session and it isn't running. */
+export type BridgeState = 'scanning' | 'online' | 'offline' | 'bad_token' | 'no_token' | 'choose' | 'session_offline';
 
 const LABEL: Record<BridgeState, string> = {
   scanning: 'Looking for Claude Code…',
@@ -9,7 +10,8 @@ const LABEL: Record<BridgeState, string> = {
   offline: 'Claude Code offline',
   bad_token: 'Token rejected',
   no_token: 'Not paired',
-  choose: 'Choose a project',
+  choose: 'Choose a session',
+  session_offline: 'Session not running',
 };
 
 const DOT: Record<BridgeState, string> = {
@@ -19,9 +21,10 @@ const DOT: Record<BridgeState, string> = {
   bad_token: 'bg-destructive',
   no_token: 'bg-gold',
   choose: 'bg-gold',
+  session_offline: 'bg-muted-foreground/50',
 };
 
-/** Header pill: connection dot + target project. Clicking opens Settings. */
+/** Header pill: connection dot + target session. Clicking opens Settings. */
 export function BridgeStatus({
   state,
   bridge,

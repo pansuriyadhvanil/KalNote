@@ -1,4 +1,4 @@
-import { pageKey, type Draft, type DraftInput } from '@kalnote/shared/messages';
+import { completion, pageKey, type Draft, type DraftInput } from '@kalnote/shared/messages';
 import type { AnnotationKind, Rect, SourceHint } from '@kalnote/shared/schema';
 import css from './overlay.css?inline';
 import { describeElement, describeSelection, findRange, resetTextIndex, resolveElement } from './locate';
@@ -8,6 +8,8 @@ export type OverlayApi = {
   capture: (rect: Rect) => Promise<string | null>;
   sourceHint: (el: Element) => Promise<SourceHint | null>;
   save: (draft: DraftInput, shotId: string | null) => Promise<Draft | null>;
+  /** Earlier notes in the project a new note here goes into, newest first. */
+  suggestions: () => string[];
   exit: () => void;
 };
 
@@ -49,7 +51,10 @@ export class Overlay {
   private composer: HTMLDivElement | null = null;
 
   private active = false;
+  /** A pick in flight or a composer open: no hover box. */
   private busy = false;
+  /** A pick in flight (capture + hints): presses wait for it. */
+  private picking = false;
   private drafts: Draft[] = [];
   private live = new Map<string, Element | Range>();
   private hoverEl: Element | null = null;
@@ -199,7 +204,8 @@ export class Overlay {
   };
 
   private onMove = (e: PointerEvent) => {
-    if (this.fromUI(e) || this.busy) return;
+    // An open composer hides the hover box, but a region drag still draws.
+    if (this.fromUI(e) || (this.busy && !this.down)) return;
     this.pointer = { x: e.clientX, y: e.clientY };
     if (this.down?.region) {
       this.showRegion(this.regionRect(e));
@@ -216,14 +222,9 @@ export class Overlay {
   private onDown = (e: PointerEvent) => {
     if (this.fromUI(e)) return;
     e.stopImmediatePropagation();
-    if (this.composer) {
-      // Clicking the page never closes the composer or picks something else:
-      // only Save, Cancel or Esc do. The press just returns focus to the note.
-      e.preventDefault();
-      this.composer.querySelector('textarea')!.focus({ preventScroll: true });
-      return;
-    }
-    if (this.busy || e.button !== 0) return;
+    // With a composer open this still picks: the new target takes over the
+    // composer and its text (see pick()).
+    if (this.picking || e.button !== 0) return;
     const region = e.shiftKey;
     if (region) e.preventDefault(); // no text selection while drawing a region
     this.down = { x: e.clientX, y: e.clientY, region };
@@ -234,7 +235,7 @@ export class Overlay {
     e.stopImmediatePropagation();
     const down = this.down;
     this.down = null;
-    if (!down || this.busy) return;
+    if (!down || this.picking) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
 
     if (down.region) {
@@ -560,7 +561,9 @@ export class Overlay {
   // ---------- picking ----------
 
   private async pick(p: Pick) {
-    this.busy = true;
+    // Picking with a composer open moves it to the new target, text and all.
+    const carry = this.composer?.querySelector('textarea')?.value ?? '';
+    this.picking = this.busy = true;
     this.hoverBox.hidden = this.tag.hidden = true;
     this.picked = this.anchor(p);
     this.paintPicked();
@@ -580,11 +583,13 @@ export class Overlay {
       this.host!.style.removeProperty('visibility');
 
       const input = await this.hints(p, rect);
-      this.openComposer(p, rect, input, shotId);
+      this.openComposer(p, rect, input, shotId, carry);
     } catch (err) {
       console.warn('[kalnote] pick failed', err);
       this.host?.style.removeProperty('visibility');
       this.closeComposer();
+    } finally {
+      this.picking = false;
     }
   }
 
@@ -621,7 +626,7 @@ export class Overlay {
 
   // ---------- composer ----------
 
-  private openComposer(p: Pick, rect: Rect, input: Omit<DraftInput, 'note'>, shotId: string | null) {
+  private openComposer(p: Pick, rect: Rect, input: Omit<DraftInput, 'note'>, shotId: string | null, text = '') {
     this.closeComposer();
     const box = el('div', 'composer');
     box.setAttribute('role', 'dialog');
@@ -647,6 +652,7 @@ export class Overlay {
     const ta = document.createElement('textarea');
     ta.placeholder = p.kind === 'text' ? 'What should change in this text?' : 'What should change here?';
     ta.maxLength = 4000;
+    ta.value = text;
 
     const foot = el('div', 'foot');
     const keys = el('span', 'keys');
@@ -655,8 +661,18 @@ export class Overlay {
     cancel.textContent = 'Cancel';
     const save = el('button', 'btn primary');
     save.textContent = 'Save note';
-    foot.append(keys, cancel, save);
-    box.append(head, ta, foot);
+    // Save first in the DOM so Tab from the note reaches it first; CSS `order`
+    // keeps Cancel on its left.
+    foot.append(keys, save, cancel);
+    // Excel-style completion: the rest of a matching earlier note shows in grey
+    // behind the textarea (a mirror with the same metrics); Tab accepts it.
+    const field = el('div', 'field');
+    const ghost = el('div', 'suggest');
+    const typed = el('span', '');
+    const rest = el('span', 'rest');
+    ghost.append(typed, rest);
+    field.append(ghost, ta);
+    box.append(head, field, foot);
 
     const submit = async () => {
       const note = ta.value.trim();
@@ -677,6 +693,31 @@ export class Overlay {
     save.addEventListener('click', () => void submit());
     cancel.addEventListener('click', () => this.closeComposer());
     ta.addEventListener('input', () => ta.classList.remove('invalid'));
+
+    const candidates = this.api.suggestions();
+    let pending: string | null = null;
+    let composing = false;
+    const refreshGhost = () => {
+      const end = ta.value.length;
+      const atEnd = ta.selectionStart === end && ta.selectionEnd === end;
+      pending = !composing && atEnd ? completion(ta.value, candidates) : null;
+      typed.textContent = ta.value;
+      rest.textContent = pending ?? '';
+      ghost.hidden = !pending;
+      // Match the textarea's text box, scrollbar included, so wrapping lines up.
+      ghost.style.paddingRight = `${10 + ta.offsetWidth - ta.clientWidth - 2}px`;
+      ghost.scrollTop = ta.scrollTop;
+      keys.textContent = pending ? 'Tab to complete · Ctrl+Enter to save' : 'Ctrl+Enter to save · Esc to cancel';
+    };
+    for (const t of ['input', 'keyup', 'click', 'select', 'scroll'] as const) ta.addEventListener(t, refreshGhost);
+    ta.addEventListener('compositionstart', () => {
+      composing = true;
+      refreshGhost();
+    });
+    ta.addEventListener('compositionend', () => {
+      composing = false;
+      refreshGhost();
+    });
     // Keys typed here must not reach page shortcuts (GitHub's "s", "/" …).
     for (const t of ['keydown', 'keyup', 'keypress'] as const) box.addEventListener(t, (e) => e.stopPropagation());
     box.addEventListener('keydown', (e) => {
@@ -686,6 +727,12 @@ export class Overlay {
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         void submit();
+      } else if (e.key === 'Tab' && pending && e.target === ta && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        // Accept the suggestion; without one, Tab moves on to Save as usual.
+        e.preventDefault();
+        ta.value = (ta.value + pending).slice(0, ta.maxLength);
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+        refreshGhost();
       }
     });
 
@@ -700,6 +747,8 @@ export class Overlay {
     this.composerDy = Math.min(top, innerHeight - h - 8) - r.y;
     this.placeComposer(r);
     ta.focus({ preventScroll: true });
+    ta.setSelectionRange(text.length, text.length); // carried text: caret at the end
+    refreshGhost();
   }
 
   private placeComposer(r: Rect) {

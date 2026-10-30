@@ -34,17 +34,37 @@ export async function discover(token: string): Promise<DiscoverResult> {
   return { bridges: known, unauthorized: results.includes('unauthorized') };
 }
 
-/** The bridge the user's notes should go to, or a typed error explaining why not. */
-export async function resolveTarget(settings: Settings): Promise<Bridge> {
+export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
+
+/** Bridges from 0.2.0 accept a batch's `project` name (older ones reject unknown fields). */
+export function takesProjectName(b: Bridge): boolean {
+  const [major = 0, minor = 0] = b.version.split('.').map(Number);
+  return major > 0 || minor >= 2;
+}
+
+/**
+ * The bridge the user's notes should go to, or a typed error explaining why
+ * not. `projectCwd` is a project's own session: it must be running, with no
+ * fallback to another one.
+ */
+export async function resolveTarget(settings: Settings, projectCwd: string | null = null): Promise<Bridge> {
   if (!settings.token) throw new PanelError('Add your bridge token in Settings first.', 'bad_token');
   const { bridges, unauthorized } = await discover(settings.token);
+  if (bridges.length === 0 && unauthorized) {
+    throw new PanelError('The bridge rejected your token. Paste the one from `kalnote init`.', 'bad_token');
+  }
+  if (projectCwd) {
+    const own = bridges.find((b) => b.cwd === projectCwd);
+    if (!own) throw new PanelError(`Claude Code isn’t running in ${folderName(projectCwd)}.`, 'bridge_offline');
+    return own;
+  }
   if (bridges.length === 0) {
     throw unauthorized
       ? new PanelError('The bridge rejected your token. Paste the one from `kalnote init`.', 'bad_token')
       : new PanelError('Claude Code isn’t running with the KalNote channel.', 'bridge_offline');
   }
   const pick = bridges.find((b) => b.cwd === settings.targetCwd) ?? (bridges.length === 1 ? bridges[0] : undefined);
-  if (!pick) throw new PanelError('Choose which Claude Code project should receive these notes.', 'no_bridge_selected');
+  if (!pick) throw new PanelError('Choose which Claude Code session should receive these notes.', 'no_bridge_selected');
   return pick;
 }
 

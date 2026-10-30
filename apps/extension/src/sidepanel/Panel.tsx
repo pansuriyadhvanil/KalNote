@@ -1,5 +1,5 @@
 import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon } from 'lucide-react';
-import type { Bridge, HistoryEntry, PanelState, Settings } from '@kalnote/shared/messages';
+import type { Bridge, HistoryEntry, NoteProject, PanelState, Settings } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -7,6 +7,7 @@ import { BridgeStatus, type BridgeState } from '@/components/common/BridgeStatus
 import { KalkiMark } from '@/components/common/KalkiMark';
 import { ListSkeleton } from '@/components/common/ListSkeleton';
 import { Kbd } from '@/components/common/primitives';
+import { folderName } from '@/components/common/ProjectPicker';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
 import { HistoryTab } from '@/features/history/HistoryTab';
@@ -32,14 +33,25 @@ export type PanelActions = {
   onRescan: () => void;
   onTest: () => void;
   onOpenShortcuts: () => void;
+  onSelectProject: (id: string) => void;
+  onCreateProject: NotesTabProps['onCreateProject'];
+  onRenameProject: (id: string, name: string) => void;
+  onDeleteProject: (id: string) => void;
+  onMoveDrafts: (ids: string[], projectId: string) => void;
+  onSetProjectTarget: (id: string, cwd: string | null) => void;
 };
 
 export type PanelProps = {
   /** null while the first GET_STATE is in flight. */
   state: PanelState | null;
   tab: Tab;
+  /** Connection for the shown project (its own session, or the default). */
   bridgeState: BridgeState;
+  /** Connection for the Settings default session. */
+  defaultBridgeState: BridgeState;
   bridges: Bridge[];
+  /** The project the Notes tab shows. */
+  project: NoteProject | null;
   target: Bridge | null;
   scanning: boolean;
   testing: boolean;
@@ -49,17 +61,23 @@ export type PanelProps = {
   loadShot: ShotLoader;
   actions: PanelActions;
   /** Dev fixtures only: preset Notes selection / filter. */
-  notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter'>;
+  notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter' | 'initialDialog'>;
 };
 
-const BLOCKED: Record<BridgeState, string | null> = {
+const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = {
   online: null,
   scanning: 'Looking for Claude Code…',
   offline: 'Claude Code isn’t running with KalNote. See Settings.',
   no_token: 'Add your bridge token in Settings to send.',
   bad_token: 'The bridge rejected your token. Check Settings.',
-  choose: 'Choose which Claude Code project receives notes.',
+  choose: 'Choose which Claude Code session receives notes.',
 };
+
+function blockedReason(state: BridgeState, project: NoteProject | null): string | null {
+  if (state !== 'session_offline') return BLOCKED[state];
+  const where = project?.targetCwd ? folderName(project.targetCwd) : 'this project’s folder';
+  return `Claude Code isn’t running in ${where}. Start it there, or change where this project sends (⋯).`;
+}
 
 /**
  * The whole side panel as a pure view: state in, callbacks out. App.tsx feeds
@@ -155,7 +173,7 @@ export function Panel(p: PanelProps) {
                 pageUrl={state.page.url}
                 mode={mode}
                 active={p.active}
-                blockedReason={BLOCKED[p.bridgeState]}
+                blockedReason={blockedReason(p.bridgeState, p.project)}
                 now={p.now}
                 loadShot={p.loadShot}
                 onToggleMode={a.onToggleMode}
@@ -167,6 +185,16 @@ export function Panel(p: PanelProps) {
                 onDismissActive={a.onDismissActive}
                 onRetry={a.onRetry}
                 onOpenSettings={() => a.onTabChange('settings')}
+                projects={state.projects}
+                current={state.current}
+                project={p.project}
+                bridges={p.bridges}
+                onSelectProject={a.onSelectProject}
+                onCreateProject={a.onCreateProject}
+                onRenameProject={a.onRenameProject}
+                onDeleteProject={a.onDeleteProject}
+                onMoveDrafts={a.onMoveDrafts}
+                onSetProjectTarget={a.onSetProjectTarget}
                 {...p.notesInit}
               />
             </TabsContent>
@@ -183,7 +211,7 @@ export function Panel(p: PanelProps) {
               <SettingsTab
                 settings={state.settings}
                 bridges={p.bridges}
-                bridgeState={p.bridgeState}
+                bridgeState={p.defaultBridgeState}
                 scanning={p.scanning}
                 testing={p.testing}
                 testResult={p.testResult}

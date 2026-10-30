@@ -42,8 +42,8 @@ export function SettingsTab(p: SettingsTabProps) {
   return (
     <div className='space-y-5 p-3 pb-6'>
       <Section
-        title='Claude Code project'
-        hint='Each Claude Code session started with the KalNote channel shows up here.'
+        title='Default Claude Code session'
+        hint='Each Claude Code session started with the KalNote channel shows up here. Projects send here unless one picks its own (Notes → ⋯ → Send notes to).'
         action={
           <Button variant='ghost' size='xs' onClick={p.onRescan} disabled={p.scanning}>
             <RefreshCwIcon className={cn(p.scanning && 'animate-spin')} /> Rescan

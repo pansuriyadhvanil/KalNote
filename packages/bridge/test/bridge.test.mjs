@@ -193,3 +193,11 @@ test('hook sends a file path when the batch is too long to inline', async () => 
   assert.ok(ctx.length < 10000);
   assert.match(ctx, /batch_fixture_0003\/content\.md/);
 });
+
+test('a batch can name its KalNote project, and Claude sees it', async () => {
+  assert.equal((await http('GET', '/health')).json.version, '0.2.0'); // the extension sends `project` from 0.2.0 on
+  const named = { ...fixture, batchId: 'batch_fixture_0004', project: 'Homepage redesign' };
+  assert.equal((await post(named)).status, 202);
+  const md = readFileSync(join(project, '.kalnote', 'batches', named.batchId, 'content.md'), 'utf8');
+  assert.match(md, /Project: `Homepage redesign`/);
+});

@@ -5,7 +5,7 @@
  */
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Bridge, HistoryEntry, PanelState, Settings } from '@kalnote/shared/messages';
+import type { Bridge, CurrentProject, HistoryEntry, NoteProject, PanelState, Settings } from '@kalnote/shared/messages';
 import '@/styles/theme.css';
 import { applyTheme } from '@/lib/theme';
 import { KALKI_PATH, KALKI_VIEWBOX } from '@/lib/kalki-logo';
@@ -18,6 +18,9 @@ const drafts = fx.drafts as PanelState['drafts'];
 const history = fx.history as HistoryEntry[];
 const bridges = fx.bridges as Bridge[];
 const settings = fx.settings as Settings;
+const projects = fx.projects as NoteProject[];
+const current = fx.current as CurrentProject;
+const project = (id: string) => projects.find((p) => p.id === id)!;
 const NOW = Date.parse('2026-10-30T12:00:00Z');
 const entry = (status: HistoryEntry['status']) => history.find((h) => h.status === status)!;
 
@@ -59,6 +62,8 @@ type Variant = {
   bridgesList?: Bridge[];
   active?: HistoryEntry | null;
   now?: number;
+  /** Project the Notes tab shows (default: the current one). */
+  viewProject?: string | null;
   extra?: Partial<PanelProps>;
 };
 
@@ -74,9 +79,12 @@ function PanelFrame(v: Variant) {
           settings,
           page: fx.page,
           mode: false,
+          projects,
+          current,
           ...v.state,
         };
   const bs = v.bridgeState ?? 'online';
+  const shown = v.viewProject === undefined ? (state?.current.projectId ?? null) : v.viewProject;
   const actions = new Proxy({} as PanelActions, {
     get: (_t, key) => (key === 'onTabChange' ? setTab : (...args: unknown[]) => console.log('[fixture]', String(key), ...args)),
   });
@@ -86,7 +94,9 @@ function PanelFrame(v: Variant) {
         state={state}
         tab={tab}
         bridgeState={bs}
-        bridges={bs === 'online' || bs === 'choose' ? list : []}
+        defaultBridgeState={bs === 'session_offline' ? 'online' : bs}
+        bridges={bs === 'online' || bs === 'choose' || bs === 'session_offline' ? list : []}
+        project={state?.projects.find((p) => p.id === shown) ?? null}
         target={bs === 'online' ? list[0]! : null}
         scanning={false}
         testing={false}
@@ -123,6 +133,14 @@ const VARIANTS: Variant[] = [
   { title: 'Settings', note: 'no session running', tab: 'settings', bridgeState: 'offline' },
   { title: 'Locked page', note: 'chrome:// tab', state: { page: fx.lockedPage } },
   { title: 'Annotating', note: 'mode on', state: { mode: true } },
+  { title: 'Project with own session', note: 'Hero redesign → kalki-travel-web', viewProject: 'prj_fx_hero', bridgesList: bridges },
+  { title: 'Own session not running', note: 'Send blocked', viewProject: 'prj_fx_hero', bridgeState: 'session_offline', bridgesList: bridges.slice(1), extra: { notesInit: { initialSelected: ['ann_fx011'] } } },
+  { title: 'New site today', note: 'no project yet → suggested name', state: { current: { site: 'shop.example.org', projectId: null, suggestedName: 'shop.example.org · 30 Oct 2026' } } },
+  { title: 'Older project', note: 'yesterday, empty', viewProject: 'prj_fx_yesterday' },
+  { title: 'New project dialog', extra: { notesInit: { initialDialog: { kind: 'create', site: 'example.com', name: 'example.com · 30 Oct 2026 (2)' } } } },
+  { title: 'Rename dialog', extra: { notesInit: { initialDialog: { kind: 'rename', project: project('prj_fx_hero') } } } },
+  { title: 'Delete project dialog', note: 'has notes', extra: { notesInit: { initialDialog: { kind: 'delete', project: project('prj_fx_today'), count: 10 } } } },
+  { title: 'Move to', note: 'notes selected → Move to menu in the header row', extra: { notesInit: { initialSelected: ['ann_fx001', 'ann_fx002'] } } },
 ];
 
 function SplashFrame() {

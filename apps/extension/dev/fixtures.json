@@ -24,7 +24,8 @@
       "findBy": {
         "testid": "hero-title",
         "text": "Experience the Divine Kailash Yatra"
-      }
+      },
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx002",
@@ -49,7 +50,8 @@
       "selector": "div.package-pricing-card",
       "findBy": {
         "cls": "package-pricing-card"
-      }
+      },
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx003",
@@ -70,7 +72,8 @@
       },
       "hasShot": false,
       "createdAt": "2026-10-30T11:03:00.000Z",
-      "tag": "section"
+      "tag": "section",
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx004",
@@ -96,7 +99,8 @@
       "suffix": "Day 2",
       "headings": [
         "Detailed itinerary"
-      ]
+      ],
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx005",
@@ -122,7 +126,8 @@
       "findBy": {
         "text": "Book now",
         "cls": "btn btn-book"
-      }
+      },
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx006",
@@ -146,7 +151,8 @@
       "quote": "15 days · inclusive",
       "headings": [
         "Pricing"
-      ]
+      ],
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx007",
@@ -171,7 +177,8 @@
       "selector": "footer > nav",
       "findBy": {
         "ariaLabel": "Footer"
-      }
+      },
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx008",
@@ -196,7 +203,8 @@
       "selector": "img.hero-img",
       "findBy": {
         "cls": "hero-img"
-      }
+      },
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx009",
@@ -216,7 +224,8 @@
         "dpr": 1.25
       },
       "hasShot": false,
-      "createdAt": "2026-10-30T11:09:00.000Z"
+      "createdAt": "2026-10-30T11:09:00.000Z",
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx010",
@@ -241,7 +250,8 @@
       "headings": [
         "Booking",
         "Terms"
-      ]
+      ],
+      "projectId": "prj_fx_today"
     },
     {
       "id": "ann_fx011",
@@ -266,7 +276,8 @@
       "selector": "#enquiry",
       "findBy": {
         "id": "enquiry"
-      }
+      },
+      "projectId": "prj_fx_hero"
     },
     {
       "id": "ann_fx012",
@@ -292,7 +303,8 @@
       "findBy": {
         "name": "phone",
         "label": "Phone number"
-      }
+      },
+      "projectId": "prj_fx_hero"
     },
     {
       "id": "ann_fx013",
@@ -314,7 +326,8 @@
       "hasShot": false,
       "createdAt": "2026-10-30T11:13:00.000Z",
       "tag": "figure",
-      "selector": "figure.route-map"
+      "selector": "figure.route-map",
+      "projectId": "prj_fx_hero"
     },
     {
       "id": "ann_fx014",
@@ -338,7 +351,31 @@
       "quote": "Departures: May 12, June 3, June 24",
       "headings": [
         "Dates"
-      ]
+      ],
+      "projectId": "prj_fx_hero"
+    },
+    {
+      "id": "ann_fx015",
+      "kind": "element",
+      "pageUrl": "https://docs.kalki.dev/getting-started",
+      "pageTitle": "Getting started",
+      "note": "Make the code samples wrap on mobile.",
+      "rect": {
+        "x": 90,
+        "y": 320,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-28T10:00:00.000Z",
+      "tag": "h1",
+      "selector": "section.hero > h1",
+      "projectId": "prj_fx_docs"
     }
   ],
   "history": [
@@ -372,7 +409,8 @@
           "findBy": {
             "testid": "hero-title",
             "text": "Experience the Divine Kailash Yatra"
-          }
+          },
+          "projectId": "prj_fx_today"
         },
         {
           "id": "ann_fx002",
@@ -397,12 +435,15 @@
           "selector": "div.package-pricing-card",
           "findBy": {
             "cls": "package-pricing-card"
-          }
+          },
+          "projectId": "prj_fx_today"
         }
       ],
       "submittedAt": "2026-10-30T12:00:00.000Z",
       "updatedAt": "2026-10-30T12:00:00.000Z",
-      "status": "sending"
+      "status": "sending",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
     },
     {
       "batchId": "kn_fixture_accepted",
@@ -429,7 +470,8 @@
           },
           "hasShot": false,
           "createdAt": "2026-10-30T11:03:00.000Z",
-          "tag": "section"
+          "tag": "section",
+          "projectId": "prj_fx_today"
         },
         {
           "id": "ann_fx004",
@@ -455,12 +497,15 @@
           "suffix": "Day 2",
           "headings": [
             "Detailed itinerary"
-          ]
+          ],
+          "projectId": "prj_fx_today"
         }
       ],
       "submittedAt": "2026-10-30T11:59:00.000Z",
       "updatedAt": "2026-10-30T11:59:00.000Z",
-      "status": "accepted"
+      "status": "accepted",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
     },
     {
       "batchId": "kn_fixture_injected",
@@ -492,12 +537,15 @@
           "findBy": {
             "text": "Book now",
             "cls": "btn btn-book"
-          }
+          },
+          "projectId": "prj_fx_today"
         }
       ],
       "submittedAt": "2026-10-30T11:57:00.000Z",
       "updatedAt": "2026-10-30T11:57:00.000Z",
-      "status": "injected"
+      "status": "injected",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
     },
     {
       "batchId": "kn_fixture_received",
@@ -527,7 +575,8 @@
           "quote": "15 days · inclusive",
           "headings": [
             "Pricing"
-          ]
+          ],
+          "projectId": "prj_fx_today"
         },
         {
           "id": "ann_fx007",
@@ -552,7 +601,8 @@
           "selector": "footer > nav",
           "findBy": {
             "ariaLabel": "Footer"
-          }
+          },
+          "projectId": "prj_fx_today"
         },
         {
           "id": "ann_fx008",
@@ -577,12 +627,15 @@
           "selector": "img.hero-img",
           "findBy": {
             "cls": "hero-img"
-          }
+          },
+          "projectId": "prj_fx_today"
         }
       ],
       "submittedAt": "2026-10-30T11:52:00.000Z",
       "updatedAt": "2026-10-30T11:52:00.000Z",
-      "status": "received"
+      "status": "received",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
     },
     {
       "batchId": "kn_fixture_done",
@@ -608,7 +661,8 @@
             "dpr": 1.25
           },
           "hasShot": false,
-          "createdAt": "2026-10-30T11:09:00.000Z"
+          "createdAt": "2026-10-30T11:09:00.000Z",
+          "projectId": "prj_fx_hero"
         },
         {
           "id": "ann_fx010",
@@ -633,7 +687,8 @@
           "headings": [
             "Booking",
             "Terms"
-          ]
+          ],
+          "projectId": "prj_fx_hero"
         },
         {
           "id": "ann_fx011",
@@ -658,13 +713,16 @@
           "selector": "#enquiry",
           "findBy": {
             "id": "enquiry"
-          }
+          },
+          "projectId": "prj_fx_hero"
         }
       ],
       "submittedAt": "2026-10-30T11:15:00.000Z",
       "updatedAt": "2026-10-30T11:15:00.000Z",
       "status": "done",
-      "summary": "Made the pricing card sticky (Hero.tsx), enlarged the h1 and tightened its line-height, converted the gallery to a CSS marquee."
+      "summary": "Made the pricing card sticky (Hero.tsx), enlarged the h1 and tightened its line-height, converted the gallery to a CSS marquee.",
+      "projectId": "prj_fx_hero",
+      "projectName": "Hero redesign"
     },
     {
       "batchId": "kn_fixture_failed",
@@ -696,14 +754,17 @@
           "findBy": {
             "name": "phone",
             "label": "Phone number"
-          }
+          },
+          "projectId": "prj_fx_today"
         }
       ],
       "submittedAt": "2026-10-30T10:00:00.000Z",
       "updatedAt": "2026-10-30T10:00:00.000Z",
       "status": "failed",
       "error": "The bridge rejected your token.",
-      "errorKind": "bad_token"
+      "errorKind": "bad_token",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
     }
   ],
   "bridges": [
@@ -746,5 +807,48 @@
     "url": "chrome://extensions/",
     "title": "Extensions",
     "supported": false
+  },
+  "projects": [
+    {
+      "id": "prj_fx_today",
+      "site": "example.com",
+      "name": "example.com · 30 Oct 2026",
+      "day": "2026-10-30",
+      "auto": true,
+      "targetCwd": null,
+      "createdAt": "2026-10-30T11:00:00.000Z"
+    },
+    {
+      "id": "prj_fx_hero",
+      "site": "example.com",
+      "name": "Hero redesign",
+      "day": "2026-10-30",
+      "auto": false,
+      "targetCwd": "E:/work/kalki-travel-web",
+      "createdAt": "2026-10-30T11:10:30.000Z"
+    },
+    {
+      "id": "prj_fx_yesterday",
+      "site": "example.com",
+      "name": "example.com · 29 Oct 2026",
+      "day": "2026-10-29",
+      "auto": true,
+      "targetCwd": null,
+      "createdAt": "2026-10-29T09:00:00.000Z"
+    },
+    {
+      "id": "prj_fx_docs",
+      "site": "docs.kalki.dev",
+      "name": "docs.kalki.dev · 28 Oct 2026",
+      "day": "2026-10-28",
+      "auto": true,
+      "targetCwd": null,
+      "createdAt": "2026-10-28T09:00:00.000Z"
+    }
+  ],
+  "current": {
+    "site": "example.com",
+    "projectId": "prj_fx_today",
+    "suggestedName": "example.com · 30 Oct 2026"
   }
 }

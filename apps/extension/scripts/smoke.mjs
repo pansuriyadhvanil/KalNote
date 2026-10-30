@@ -21,13 +21,15 @@ const SCENARIOS = {
   empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'kalki-travel-web']],
   notes: [{}, ['Kailash Yatra Package', 'Char Dham Yatra', 'Increase the heading size', 'this page']],
   offline: [{ bridges: [] }, ['Claude Code offline']],
-  choose: [{ settings: { ...fx.settings, targetCwd: null }, bridges: fx.bridges }, ['Choose a project']],
+  choose: [{ settings: { ...fx.settings, targetCwd: null }, bridges: fx.bridges }, ['Choose a session']],
   locked: [{ page: fx.lockedPage }, ['doesn’t allow annotating']],
   mode_on: [{ mode: true }, ['Annotating · click, select or Shift-drag']],
   waiting: [{ active: byStatus('accepted') }, ['waiting for Claude']],
   acknowledged: [{ active: byStatus('received') }, ['Claude acknowledged']],
   done: [{ active: byStatus('done') }, ['Claude finished', 'Made the pricing card sticky']],
   failed: [{ active: byStatus('failed') }, ['The bridge rejected your token.']],
+  projects: [{}, ['example.com · 30 Oct 2026', 'today']],
+  new_site: [{ current: { site: 'shop.example.org', projectId: null, suggestedName: 'shop.example.org · 30 Oct 2026' } }, ['shop.example.org · 30 Oct 2026', 'No notes yet']],
 };
 
 // Each scenario needs a fresh module registry: re-run self per scenario.
@@ -52,6 +54,8 @@ const data = {
   page: fx.page,
   mode: false,
   active: null,
+  projects: fx.projects,
+  current: fx.current,
   ...over,
 };
 
@@ -80,7 +84,10 @@ globalThis.chrome = {
     sendMessage: async (msg) => {
       switch (msg?.type) {
         case 'GET_STATE':
-          return { ok: true, data: { drafts: data.drafts, history: data.history, settings: data.settings, page: data.page, mode: data.mode } };
+          return {
+            ok: true,
+            data: { drafts: data.drafts, history: data.history, settings: data.settings, page: data.page, mode: data.mode, projects: data.projects, current: data.current },
+          };
         case 'DISCOVER_BRIDGES':
           return { ok: true, data: { bridges: data.bridges, unauthorized: false } };
         default:

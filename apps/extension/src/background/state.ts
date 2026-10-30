@@ -1,4 +1,12 @@
-import { DEFAULT_SETTINGS, KEYS, type Draft, type HistoryEntry, type Settings } from '@kalnote/shared/messages';
+import {
+  DEFAULT_SETTINGS,
+  KEYS,
+  type CurrentMap,
+  type Draft,
+  type HistoryEntry,
+  type NoteProject,
+  type Settings,
+} from '@kalnote/shared/messages';
 
 /** The service worker is the only writer of chrome.storage. Every
  *  read-modify-write goes through `mutate` so concurrent messages can't
@@ -24,6 +32,11 @@ export const setDrafts = (drafts: Draft[]) => chrome.storage.local.set({ [KEYS.d
 export const setHistory = (history: HistoryEntry[]) =>
   chrome.storage.local.set({ [KEYS.history]: history.slice(0, 100) });
 export const setSettings = (settings: Settings) => chrome.storage.local.set({ [KEYS.settings]: settings });
+
+export const getProjects = () => get<NoteProject[]>(KEYS.projects, []);
+export const setProjects = (projects: NoteProject[]) => chrome.storage.local.set({ [KEYS.projects]: projects });
+export const getCurrentMap = () => get<CurrentMap>(KEYS.currentProject, {});
+export const setCurrentMap = (map: CurrentMap) => chrome.storage.local.set({ [KEYS.currentProject]: map });
 
 /** Insert or replace one history entry (newest first). */
 export function upsertHistory(entry: HistoryEntry) {

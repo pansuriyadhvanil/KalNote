@@ -3,11 +3,40 @@ import type { Annotation, BatchStatus, BridgeHealth, Rect, SourceHint } from './
 /** Extension-internal contracts (types only, so importing them pulls no zod
  *  into the side panel or content script). */
 
-/** An annotation as stored in chrome.storage: screenshot lives in IndexedDB. */
-export type Draft = Omit<Annotation, 'screenshot'> & { hasShot: boolean };
+/** An annotation as stored in chrome.storage: screenshot lives in IndexedDB.
+ *  `projectId` is extension-only and never goes on the wire. */
+export type Draft = Omit<Annotation, 'screenshot'> & { hasShot: boolean; projectId: string };
 
-/** What the content script builds before the SW adds id/screenshot. */
-export type DraftInput = Omit<Draft, 'id' | 'hasShot' | 'createdAt'>;
+/** What the content script builds before the SW adds id/screenshot/project. */
+export type DraftInput = Omit<Draft, 'id' | 'hasShot' | 'createdAt' | 'projectId'>;
+
+/**
+ * A KalNote project: a folder of notes. Each site gets one automatically per
+ * day; the user can add as many more as they like. It can name its own
+ * Claude Code session to send to.
+ */
+export type NoteProject = {
+  id: string;
+  /** Host of the pages it was made for ("file" for file:// pages). */
+  site: string;
+  name: string;
+  /** Local YYYY-MM-DD it was created. */
+  day: string;
+  /** The site's automatic project for `day`. */
+  auto: boolean;
+  /** Own Claude Code session; null uses the Settings default. */
+  targetCwd: string | null;
+  createdAt: string;
+};
+
+/** The active tab's site and which project its new notes go to. */
+export type CurrentProject = {
+  site: string;
+  /** null until today's automatic project is created (on the first note). */
+  projectId: string | null;
+  /** Name today's automatic project will get. */
+  suggestedName: string;
+};
 
 export type HistoryStatus = 'sending' | BatchStatus | 'failed';
 
@@ -23,6 +52,9 @@ export type HistoryEntry = {
   error?: string;
   errorKind?: ErrorKind;
   updatedAt: string;
+  /** KalNote project the notes came from (the name outlives the project). */
+  projectId?: string;
+  projectName?: string;
 };
 
 export type Bridge = Omit<BridgeHealth, 'ok' | 'name'>;
@@ -46,6 +78,8 @@ export type PanelState = {
   settings: Settings;
   page: PageInfo;
   mode: boolean;
+  projects: NoteProject[];
+  current: CurrentProject;
 };
 
 export type ErrorKind =
@@ -73,7 +107,13 @@ export type PanelRequest =
   | { type: 'SAVE_SETTINGS'; settings: Partial<Settings> }
   | { type: 'TEST_CONNECTION' }
   | { type: 'DELETE_HISTORY'; batchIds: string[] }
-  | { type: 'SET_ACTIVE'; batchId: string | null };
+  | { type: 'SET_ACTIVE'; batchId: string | null }
+  | { type: 'CREATE_PROJECT'; site: string; name: string; auto?: boolean } // becomes the site's current project
+  | { type: 'SELECT_PROJECT'; id: string }
+  | { type: 'RENAME_PROJECT'; id: string; name: string }
+  | { type: 'DELETE_PROJECT'; id: string } // and its notes
+  | { type: 'MOVE_DRAFTS'; ids: string[]; projectId: string }
+  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null };
 
 export type DiscoverResult = { bridges: Bridge[]; unauthorized: boolean };
 
@@ -100,6 +140,9 @@ export const KEYS = {
   drafts: 'drafts',
   history: 'history',
   settings: 'settings',
+  projects: 'projects',
+  /** site → { id, day }: the project the site's new notes go to that day. */
+  currentProject: 'currentProject',
   /** chrome.storage.session: the batch the Notes bar is tracking. */
   active: 'active',
   /** chrome.storage.session, per tab. */
@@ -127,4 +170,52 @@ export function isSupportedUrl(href: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** The site a page belongs to, for grouping notes into projects. */
+export function siteOf(href: string): string {
+  try {
+    const u = new URL(href);
+    return u.protocol === 'file:' ? 'file' : u.host;
+  } catch {
+    return '';
+  }
+}
+
+/** Local calendar day as YYYY-MM-DD: a new day starts a new automatic project. */
+export function localDay(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "example.com · 30 Oct 2026" */
+export function autoProjectName(site: string, day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const date = new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${site || 'Untitled site'} · ${date}`;
+}
+
+/** site → the project its new notes go to, and the day that choice was made. */
+export type CurrentMap = Record<string, { id: string; day: string }>;
+
+/**
+ * Which project a site's new notes go into today: the one picked for it today,
+ * else today's automatic project, else null (created on the first note). Used
+ * by the SW to file notes and by the content script to suggest from them.
+ */
+export function pickCurrent(site: string, projects: NoteProject[], map: CurrentMap, day = localDay()): NoteProject | null {
+  const sel = map[site];
+  const picked = sel?.day === day ? projects.find((p) => p.id === sel.id) : undefined;
+  return picked ?? projects.find((p) => p.auto && p.site === site && p.day === day) ?? null;
+}
+
+/**
+ * Excel-style completion: the rest of the most recent earlier note that starts
+ * with what's typed (ignoring case), or null. `candidates` is newest first.
+ */
+export function completion(typed: string, candidates: string[]): string | null {
+  if (typed.replace(/\s/g, '').length < 2) return null;
+  const t = typed.toLowerCase();
+  const hit = candidates.find((c) => c.length > typed.length && c.toLowerCase().startsWith(t));
+  return hit ? hit.slice(typed.length) : null;
 }
