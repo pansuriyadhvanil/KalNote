@@ -89,6 +89,8 @@ export type CsReadyResponse = { mode: boolean; focusId: string | null };
 /** The crop is parked in IndexedDB under a temp key until the note is saved. */
 export type CaptureResponse = { shotId: string | null };
 export type SourceHintResponse = { source: SourceHint | null };
+/** Reply to FOCUS: false means the note's target isn't on this page. */
+export type FocusResponse = { found: boolean };
 
 /** Service worker → content script. Drafts reach the page via storage.onChanged. */
 export type ToContent = { type: 'PING' } | { type: 'SET_MODE'; on: boolean } | { type: 'FOCUS'; id: string };

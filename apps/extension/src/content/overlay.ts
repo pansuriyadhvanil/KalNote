@@ -136,6 +136,8 @@ export class Overlay {
   }
 
   destroy() {
+    this.focusGen++;
+    this.clearSpotlight();
     this.setMode(false);
     this.host?.remove();
     this.host = null;
@@ -360,15 +362,21 @@ export class Overlay {
     CSS.highlights.set('kalnote', new Highlight(...ranges.filter((r): r is Range => r instanceof Range)));
   }
 
+  /** Whether a draft's target can be found on the page right now. */
+  locates(d: Draft): boolean {
+    return !!this.rectOf(d);
+  }
+
   /**
    * Clicking a note in the panel: scroll its target into view, then spotlight
    * it with a pulsing ring and a card showing which note it is. Works with
    * annotate mode off too. Goes away after a few seconds, or on scroll/click.
    */
-  async focus(id: string) {
-    const index = this.drafts.findIndex((x) => x.id === id);
-    const d = this.drafts[index];
-    if (!d) return;
+  async focus(d: Draft, num: number) {
+    // Only the latest call may show a spotlight. Two overlapping calls (a quick
+    // second click while the first was still scrolling) used to leave one
+    // orphaned on the page, its timer pointing at the other.
+    const gen = ++this.focusGen;
     this.mount();
     this.clearSpotlight();
     this.hoverEl = null;
@@ -383,18 +391,20 @@ export class Overlay {
       node?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
     }
     await this.scrollSettled(d);
+    if (gen !== this.focusGen || !this.host) return; // superseded, or torn down
+    this.clearSpotlight();
 
     const spot = el('div', 'spot');
     const r = this.rectOf(d);
     const card = el('div', 'spot-card');
-    const num = el('span', 'spot-num');
-    num.textContent = String(index + 1);
+    const numEl = el('span', 'spot-num');
+    numEl.textContent = String(num);
     const kind = el('span', 'spot-kind');
     kind.textContent = d.kind === 'element' ? 'Element' : d.kind === 'text' ? 'Text' : 'Region';
     const note = el('div', 'spot-note');
     note.textContent = r ? d.note : 'Couldn’t find this on the page anymore. It may have changed or not loaded yet.';
     const head = el('div', 'spot-head');
-    head.append(num, kind);
+    head.append(numEl, kind);
     card.append(head, note);
 
     if (r) {
@@ -438,6 +448,7 @@ export class Overlay {
   private spotlight: HTMLDivElement | null = null;
   private spotCleanup: (() => void) | null = null;
   private focusedId: string | null = null;
+  private focusGen = 0;
 
   private clearSpotlight(only?: HTMLDivElement) {
     const spot = this.spotlight;

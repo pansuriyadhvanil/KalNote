@@ -5,6 +5,7 @@ import {
   pageKey,
   type ContentRequest,
   type Draft,
+  type FocusResponse,
   type HistoryEntry,
   type PanelRequest,
   type PanelResponse,
@@ -42,12 +43,12 @@ async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
 
 /** Sends to the page, injecting content.js first if the tab predates the
  *  extension (or the extension was reloaded since). */
-async function toContent(tabId: number, msg: ToContent): Promise<void> {
+async function toContent<T = unknown>(tabId: number, msg: ToContent): Promise<T | undefined> {
   try {
-    await chrome.tabs.sendMessage(tabId, msg);
+    return (await chrome.tabs.sendMessage(tabId, msg)) as T;
   } catch {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-    await chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+    return (await chrome.tabs.sendMessage(tabId, msg).catch(() => undefined)) as T | undefined;
   }
 }
 
@@ -166,13 +167,15 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
       const draft = (await getDrafts()).find((d) => d.id === msg.id);
       const tab = await activeTab();
       if (!draft || !tab?.id) return null;
-      if (tab.url && pageKey(tab.url) === draft.pageUrl) {
-        await toContent(tab.id, { type: 'FOCUS', id: draft.id });
-      } else {
-        // Navigate first; the content script asks for the pending focus on load.
-        await chrome.storage.session.set({ [KEYS.focus(tab.id)]: draft.id });
-        await chrome.tabs.update(tab.id, { url: draft.pageUrl });
-      }
+      // Ask the page first rather than comparing URLs here: sites rewrite their
+      // query/hash after load, and navigating to the page the tab is already
+      // on reloads it.
+      const res = await toContent<FocusResponse>(tab.id, { type: 'FOCUS', id: draft.id }).catch(() => undefined);
+      if (res?.found) return null;
+      if (!res && tab.url && pageKey(tab.url) === draft.pageUrl) return null; // page unreachable; never reload it
+      // Navigate first; the content script asks for the pending focus on load.
+      await chrome.storage.session.set({ [KEYS.focus(tab.id)]: draft.id });
+      await chrome.tabs.update(tab.id, { url: draft.pageUrl });
       return null;
     }
 
