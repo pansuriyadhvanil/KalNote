@@ -17,7 +17,7 @@ const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
 
 /** name → [fixture overrides, strings that must appear] */
 const SCENARIOS = {
-  first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [], fresh: true }, ['Bridge token', 'KalNote']],
+  first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [] }, ['Bridge token', 'KalNote']],
   empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'kalki-travel-web']],
   notes: [{}, ['Kailash Yatra Package', 'Char Dham Yatra', 'Increase the heading size', 'this page']],
   offline: [{ bridges: [] }, ['Claude Code offline']],
@@ -52,7 +52,6 @@ const data = {
   page: fx.page,
   mode: false,
   active: null,
-  fresh: false,
   ...over,
 };
 
@@ -69,7 +68,6 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 });
 const errors = [];
 dom.window.addEventListener('error', (e) => errors.push(e.error ?? e.message));
-if (!data.fresh) dom.window.localStorage.setItem('kalnote.splashSeen', '0.1.0');
 
 const event = () => {
   const fns = [];
@@ -127,8 +125,9 @@ console.error = originalError;
 
 const text = dom.window.document.body.textContent ?? '';
 const missing = expected.filter((s) => !text.includes(s));
-if (name === 'first_run' && !dom.window.document.querySelector('.splash')) missing.push('<.splash> markup');
-if (name === 'first_run' && dom.window.document.documentElement.dataset.splash !== 'run') missing.push('html[data-splash=run]');
+// The splash plays on every open.
+if (!dom.window.document.querySelector('.splash')) missing.push('<.splash> markup');
+if (dom.window.document.documentElement.dataset.splash !== 'run') missing.push('html[data-splash=run]');
 
 if (errors.length || missing.length) {
   console.error(`FAIL  ${name}`);

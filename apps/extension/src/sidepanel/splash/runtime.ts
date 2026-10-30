@@ -10,32 +10,10 @@ import { useSyncExternalStore } from 'react';
 export const SPLASH_DONE_EVENT = 'splash:done';
 export const SPLASH_RELEASE_EVENT = 'splash:release';
 
-const SEEN_KEY = 'kalnote.splashSeen';
-
-/** Full splash on the first open after install/update, or with ?splash=1. */
-export function startSplash(version: string) {
-  let seen: string | null = null;
-  try {
-    seen = localStorage.getItem(SEEN_KEY);
-  } catch {
-    /* storage blocked: treat as seen, skip the splash */
-    seen = version;
-  }
-  const forced = new URLSearchParams(location.search).has('splash');
-  if (seen === version && !forced) return;
+/** Plays the splash on every panel open. */
+export function startSplash() {
   document.documentElement.dataset.splash = 'run';
   window.__splashAt = performance.now();
-  window.addEventListener(
-    SPLASH_DONE_EVENT,
-    () => {
-      try {
-        localStorage.setItem(SEEN_KEY, version);
-      } catch {
-        /* ignore */
-      }
-    },
-    { once: true },
-  );
 }
 
 export const isSplashRunning = () => document.documentElement.dataset.splash === 'run';

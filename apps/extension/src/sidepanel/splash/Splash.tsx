@@ -8,7 +8,6 @@ import './splash.css';
  * Timeline (ms from first paint), shortened from splash-kit's 4.5s for a
  * narrow side panel:
  *    100–1750  the four petals of the K stroke in, 250ms apart (coral → gold)
- *   1000–1500  "KalNote" wordmark fades in
  *   1300–1800  forest fill fades in behind the outlines
  *   1600–2000  outlines fade out
  *   1700–2400  one sheen passes
@@ -61,7 +60,6 @@ export function Splash({ preview = false }: { preview?: boolean }) {
             ))}
           </svg>
         </div>
-        <div className='splash__word'>KalNote</div>
         <div className='splash__wait' />
       </div>
     </div>

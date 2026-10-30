@@ -128,7 +128,7 @@ const VARIANTS: Variant[] = [
 function SplashFrame() {
   const [run, setRun] = useState(0);
   return (
-    <Frame title='Splash' note='first open per version'>
+    <Frame title='Splash' note='every panel open'>
       <Splash key={run} preview />
       <button
         onClick={() => setRun((r) => r + 1)}
