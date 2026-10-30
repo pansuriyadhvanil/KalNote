@@ -16,7 +16,10 @@ type Pick =
   | { kind: 'text'; range: Range }
   | { kind: 'region'; rect: Rect; el: Element | null };
 
-const BLOCKED = ['click', 'auxclick', 'dblclick', 'contextmenu', 'dragstart', 'submit'] as const;
+/** A scroll offset that moves a picked target; `el: null` is the window. */
+type Scroll = { el: Element | null; x: number; y: number };
+
+const BLOCKED =['click', 'auxclick', 'dblclick', 'contextmenu', 'dragstart', 'submit'] as const;
 const frames = (n = 2) => new Promise<void>((r) => (n <= 0 ? r() : requestAnimationFrame(() => frames(n - 1).then(r))));
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) => {
   const e = document.createElement(tag);
@@ -50,9 +53,11 @@ export class Overlay {
   private drafts: Draft[] = [];
   private live = new Map<string, Element | Range>();
   private hoverEl: Element | null = null;
+  private pointer: { x: number; y: number } | null = null;
   private down: { x: number; y: number; region: boolean } | null = null;
-  /** The target the composer is about; outlined until save or cancel. */
-  private picked: { p: Pick; scrollX: number; scrollY: number } | null = null;
+  /** The target the composer is about, outlined until save or cancel. Its
+   *  rect is frozen at pick time and only moved by scrolling. */
+  private picked: { p: Pick; rect: Rect; scrolls: Scroll[] } | null = null;
   /** Composer top relative to the picked target's top, fixed when it opens. */
   private composerDy = 0;
   private raf = 0;
@@ -162,6 +167,7 @@ export class Overlay {
     bind('pointerup', this.onUp);
     bind('mouseup', this.swallow);
     bind('keydown', this.onKey);
+    bind('keyup', this.onKeyUp);
     bind('mouseout', this.onLeave);
     for (const t of BLOCKED) bind(t, this.block);
     bind('scroll', this.schedule, { capture: true, passive: true });
@@ -188,16 +194,19 @@ export class Overlay {
   private onLeave = (e: MouseEvent) => {
     if (e.relatedTarget || this.down) return;
     this.hoverEl = null;
+    this.pointer = null;
     this.paintHover();
   };
 
   private onMove = (e: PointerEvent) => {
     if (this.fromUI(e) || this.busy) return;
+    this.pointer = { x: e.clientX, y: e.clientY };
     if (this.down?.region) {
       this.showRegion(this.regionRect(e));
       return;
     }
-    const target = this.targetAt(e.clientX, e.clientY);
+    // Shift means region mode: no element outline while it's held.
+    const target = e.shiftKey ? null : this.targetAt(e.clientX, e.clientY);
     if (target !== this.hoverEl) {
       this.hoverEl = target;
       this.paintHover();
@@ -208,11 +217,10 @@ export class Overlay {
     if (this.fromUI(e)) return;
     e.stopImmediatePropagation();
     if (this.composer) {
-      // Clicking away keeps a half-written note; an empty composer just closes.
+      // Clicking the page never closes the composer or picks something else:
+      // only Save, Cancel or Esc do. The press just returns focus to the note.
       e.preventDefault();
-      const ta = this.composer.querySelector('textarea')!;
-      if (ta.value.trim()) ta.focus();
-      else this.closeComposer();
+      this.composer.querySelector('textarea')!.focus({ preventScroll: true });
       return;
     }
     if (this.busy || e.button !== 0) return;
@@ -257,12 +265,23 @@ export class Overlay {
 
   private onKey = (e: KeyboardEvent) => {
     if (this.fromUI(e)) return; // the composer handles its own keys
+    if (e.key === 'Shift' && this.hoverEl) {
+      this.hoverEl = null;
+      this.paintHover();
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (this.composer) this.closeComposer();
       else this.api.exit();
     }
+  };
+
+  /** Shift released: put the outline back under the pointer without waiting for a move. */
+  private onKeyUp = (e: KeyboardEvent) => {
+    if (e.key !== 'Shift' || this.fromUI(e) || this.busy || this.down || !this.pointer) return;
+    this.hoverEl = this.targetAt(this.pointer.x, this.pointer.y);
+    this.paintHover();
   };
 
   private targetAt(x: number, y: number): Element | null {
@@ -321,17 +340,47 @@ export class Overlay {
     });
   };
 
-  /** Viewport rect of the picked target right now, or null once it's gone. */
+  /**
+   * Freezes where the target is now, plus the scroll offsets that move it.
+   * The live element isn't re-measured afterwards: hover menus close and
+   * sliders move once the pointer is on the composer, and the outline must
+   * stay on what was picked.
+   */
+  private anchor(p: Pick): NonNullable<Overlay['picked']> {
+    const node =
+      p.kind === 'element'
+        ? p.el
+        : p.kind === 'text'
+          ? p.range.commonAncestorContainer instanceof Element
+            ? p.range.commonAncestorContainer
+            : p.range.commonAncestorContainer.parentElement
+          : null;
+    const scrolls: Scroll[] = [];
+    let fixed = false;
+    for (let n = node; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.position === 'fixed') {
+        fixed = true; // doesn't move with the window
+        break;
+      }
+      if (n !== node && /auto|scroll|overlay/.test(s.overflowX + s.overflowY) && (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth)) {
+        scrolls.push({ el: n, x: n.scrollLeft, y: n.scrollTop });
+      }
+    }
+    if (!fixed) scrolls.push({ el: null, x: scrollX, y: scrollY });
+    return { p, rect: this.viewRect(p), scrolls };
+  }
+
+  /** Viewport rect of the picked target: its frozen rect, moved by scrolling since. */
   private pickedRect(): Rect | null {
     const cur = this.picked;
     if (!cur) return null;
-    if (cur.p.kind === 'region') {
-      // Drawn in viewport coords: move it with the page.
-      return { ...cur.p.rect, x: cur.p.rect.x - (scrollX - cur.scrollX), y: cur.p.rect.y - (scrollY - cur.scrollY) };
+    let { x, y } = cur.rect;
+    for (const s of cur.scrolls) {
+      x -= (s.el ? s.el.scrollLeft : scrollX) - s.x;
+      y -= (s.el ? s.el.scrollTop : scrollY) - s.y;
     }
-    if (cur.p.kind === 'element' && !cur.p.el.isConnected) return null;
-    const r = this.viewRect(cur.p);
-    return r.w || r.h ? r : null;
+    return cur.rect.w || cur.rect.h ? { ...cur.rect, x, y } : null;
   }
 
   /** Keeps the picked outline, and the composer with it, on the target
@@ -513,7 +562,7 @@ export class Overlay {
   private async pick(p: Pick) {
     this.busy = true;
     this.hoverBox.hidden = this.tag.hidden = true;
-    this.picked = { p, scrollX, scrollY };
+    this.picked = this.anchor(p);
     this.paintPicked();
     try {
       let rect = this.viewRect(p);
