@@ -21,10 +21,14 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
    npm run build
    ```
 2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Pin KalNote; clicking it opens the side panel.
-3. **Connect a project.** In the repo you want Claude to edit, run:
+3. **Connect a project.** Install the bridge from npm once, then in the repo you want Claude to edit, run `kalnote init`:
    ```sh
-   node <path-to-kalnote>/packages/bridge/dist/cli.js init
+   npm install -g kalnote
+   kalnote init            # this project only
+   kalnote init --global   # or: every project of this Claude account
    ```
+   (From a clone instead of npm: `node <path-to-kalnote>/packages/bridge/dist/cli.js init`.) Re-run `init` after upgrading Node: it records absolute paths, so Claude Code finds Node even when it starts without your shell's PATH.
+
    It merges these into the project, without overwriting anything else:
    - `.mcp.json`: the `kalnote` MCP server
    - `.claude/settings.json`: the fallback hook and permissions for the three `mcp__kalnote__*` tools

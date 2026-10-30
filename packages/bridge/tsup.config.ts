@@ -15,5 +15,6 @@ export default defineConfig({
   splitting: true,
   noExternal: [/.*/],
   // Bundled CJS deps call require(); give ESM output one.
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  // The shebang makes dist/cli.js the `kalnote` command (harmless in the other files).
+  banner: { js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });

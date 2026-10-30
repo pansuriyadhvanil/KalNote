@@ -29,6 +29,8 @@ Background research and the reasons for this design are in `docs/research.md`.
 
 There is one `package.json` at the root and no npm workspaces. This checkout lives on an exFAT drive, which can't hold the symlinks workspaces need. Add every dependency at the root.
 
+The root package (`kalnote-repo`) is private. The bridge is published to npm as **`kalnote`** from `packages/bridge/package.json`: `bin` is `dist/cli.js` (`init`, `init --global`, `token`, `serve`, `hook`), everything is bundled, so it has no dependencies. Keep `packages/bridge/package.json` `version` and `packages/bridge/src/version.ts` in step (a test checks it). To release: bump both, then `cd packages/bridge && npm publish --auth-type=web` (its `prepublishOnly` runs the root `verify`).
+
 ## Rules
 
 - **Bridge stdout belongs to MCP.** Log only with `console.error`. A stray `console.log` corrupts the protocol.
