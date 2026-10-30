@@ -1,0 +1,232 @@
+import { useMemo, useState } from 'react';
+import { MousePointerClickIcon } from 'lucide-react';
+import type { AnnotationKind } from '@kalnote/shared/schema';
+import type { Draft, HistoryEntry } from '@kalnote/shared/messages';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState, FilterChip, Kbd } from '@/components/common/primitives';
+import { SelectionBar } from '@/components/common/SelectionBar';
+import type { ShotLoader } from '@/components/common/Thumbnail';
+import { NoteRow } from './NoteRow';
+
+type Filter = 'all' | 'page' | AnnotationKind;
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'page', label: 'Page' },
+  { key: 'element', label: 'Element' },
+  { key: 'text', label: 'Text' },
+  { key: 'region', label: 'Region' },
+];
+
+function pathOf(url: string) {
+  try {
+    const u = new URL(url);
+    return u.host + (u.pathname === '/' ? '' : u.pathname) + u.search + (u.hash.startsWith('#/') ? u.hash : '');
+  } catch {
+    return url;
+  }
+}
+
+export type NotesTabProps = {
+  drafts: Draft[];
+  pageUrl: string;
+  mode: boolean;
+  active: HistoryEntry | null;
+  blockedReason: string | null;
+  now?: number;
+  loadShot: ShotLoader;
+  onToggleMode: () => void;
+  onFocus: (id: string) => void;
+  onUpdate: (id: string, note: string) => void;
+  onDelete: (ids: string[]) => void;
+  onSend: (ids: string[]) => void;
+  /** Copies notes as signed Markdown; rejects if the clipboard write fails. */
+  onCopy: (ids: string[]) => Promise<void> | void;
+  onDismissActive: () => void;
+  onRetry: (batchId: string) => void;
+  onOpenSettings: () => void;
+  /** Fixtures only: start with these selected. */
+  initialSelected?: string[];
+  initialFilter?: Filter;
+};
+
+export function NotesTab(p: NotesTabProps) {
+  const [filter, setFilter] = useState<Filter>(p.initialFilter ?? 'all');
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(p.initialSelected));
+
+  // Drop selections whose drafts were sent or deleted.
+  const selected = useMemo(() => new Set(p.drafts.filter((d) => picked.has(d.id)).map((d) => d.id)), [p.drafts, picked]);
+
+  const counts = useMemo(() => {
+    const c: Record<Filter, number> = { all: p.drafts.length, page: 0, element: 0, text: 0, region: 0 };
+    for (const d of p.drafts) {
+      c[d.kind]++;
+      if (d.pageUrl === p.pageUrl) c.page++;
+    }
+    return c;
+  }, [p.drafts, p.pageUrl]);
+
+  const visible = useMemo(
+    () =>
+      p.drafts.filter((d) =>
+        filter === 'all' ? true : filter === 'page' ? d.pageUrl === p.pageUrl : d.kind === filter,
+      ),
+    [p.drafts, p.pageUrl, filter],
+  );
+
+  // Group by page, current page first, then most recent activity.
+  const groups = useMemo(() => {
+    const m = new Map<string, Draft[]>();
+    for (const d of visible) m.set(d.pageUrl, [...(m.get(d.pageUrl) ?? []), d]);
+    return [...m.entries()].sort(([a, da], [b, db]) => {
+      if (a === p.pageUrl) return -1;
+      if (b === p.pageUrl) return 1;
+      const la = Math.max(...da.map((d) => Date.parse(d.createdAt)));
+      const lb = Math.max(...db.map((d) => Date.parse(d.createdAt)));
+      return lb - la;
+    });
+  }, [visible, p.pageUrl]);
+
+  const setMany = (ids: string[], on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+
+  const allVisibleSelected = visible.length > 0 && visible.every((d) => selected.has(d.id));
+  const hiddenCount = p.drafts.length - visible.length;
+
+  const bar = (
+    <SelectionBar
+      active={p.active}
+      selectedCount={selected.size}
+      blockedReason={p.blockedReason}
+      now={p.now}
+      onSend={() => {
+        p.onSend([...selected]);
+        setPicked(new Set());
+      }}
+      onCopy={() => p.onCopy([...selected])}
+      onClear={() => setPicked(new Set())}
+      onDismiss={p.onDismissActive}
+      onRetry={p.onRetry}
+      onOpenSettings={p.onOpenSettings}
+    />
+  );
+
+  if (p.drafts.length === 0) {
+    return (
+      <div className='flex h-full flex-col'>
+        <EmptyState
+          className='my-auto'
+          icon={<MousePointerClickIcon />}
+          title='No notes yet'
+          body={
+            <>
+              Turn on <span className='text-foreground font-medium'>Annotate</span>, then click an element, select text, or
+              Shift-drag a region on the page. Notes stay here until you send them.
+            </>
+          }
+        >
+          {!p.mode && (
+            <Button size='sm' onClick={p.onToggleMode}>
+              Start annotating <Kbd className='bg-primary-foreground/15 text-primary-foreground border-transparent'>Alt+Shift+K</Kbd>
+            </Button>
+          )}
+        </EmptyState>
+        {p.active && <div className='px-3 pb-3'>{bar}</div>}
+      </div>
+    );
+  }
+
+  return (
+    <div className='flex h-full flex-col'>
+      <div className='flex gap-1 overflow-x-auto px-3 pt-3 pb-0.5'>
+        {FILTERS.map((f) => (
+          <FilterChip key={f.key} active={filter === f.key} count={counts[f.key]} onClick={() => setFilter(f.key)}>
+            {f.label}
+          </FilterChip>
+        ))}
+      </div>
+
+      <div className='text-muted-foreground mx-3 mt-2 flex h-4 items-center justify-between text-xs'>
+        <span className='tabular-nums'>
+          {visible.length} note{visible.length === 1 ? '' : 's'}
+          {groups.length > 1 ? ` on ${groups.length} pages` : ''}
+        </span>
+        <button
+          type='button'
+          className='hover:text-foreground disabled:opacity-50'
+          disabled={visible.length === 0}
+          onClick={() => setMany(visible.map((d) => d.id), !allVisibleSelected)}
+        >
+          {allVisibleSelected ? 'Deselect all' : 'Select all'}
+        </button>
+      </div>
+
+      {allVisibleSelected && hiddenCount > 0 && (
+        <div className='bg-muted mx-3 mt-2 rounded-md px-2.5 py-1.5 text-xs'>
+          All {visible.length} in this view selected.{' '}
+          <button
+            type='button'
+            className='font-medium underline underline-offset-2'
+            onClick={() => setMany(p.drafts.map((d) => d.id), true)}
+          >
+            Select all {p.drafts.length} notes
+          </button>
+        </div>
+      )}
+
+      <div className='mx-3 mt-2 min-h-0 flex-1 overflow-y-auto rounded-lg border'>
+        {visible.length === 0 ? (
+          <p className='text-muted-foreground p-6 text-center text-xs'>No notes match this filter.</p>
+        ) : (
+          groups.map(([url, list]) => {
+            const ids = list.map((d) => d.id);
+            const n = ids.filter((id) => selected.has(id)).length;
+            return (
+              <section key={url}>
+                <header className='bg-muted sticky top-0 z-10 flex items-center gap-2 border-b px-2.5 py-1.5'>
+                  <Checkbox
+                    checked={n === ids.length}
+                    indeterminate={n > 0 && n < ids.length}
+                    onCheckedChange={(v) => setMany(ids, !!v)}
+                    aria-label='Select all notes on this page'
+                  />
+                  <div className='min-w-0 flex-1'>
+                    <div className='truncate text-xs font-medium'>
+                      {list[0]?.pageTitle || pathOf(url)}
+                      {url === p.pageUrl && <span className='text-muted-foreground font-normal'> · this page</span>}
+                    </div>
+                    <div className='text-muted-foreground truncate font-mono text-[10px]'>{pathOf(url)}</div>
+                  </div>
+                  <span className='text-muted-foreground text-[11px] tabular-nums'>{list.length}</span>
+                </header>
+                {list.map((d) => (
+                  <NoteRow
+                    key={d.id}
+                    draft={d}
+                    selected={selected.has(d.id)}
+                    loadShot={p.loadShot}
+                    onSelect={(on) => setMany([d.id], on)}
+                    onFocus={() => p.onFocus(d.id)}
+                    onUpdate={(note) => p.onUpdate(d.id, note)}
+                    onDelete={() => p.onDelete([d.id])}
+                    onCopy={() => p.onCopy([d.id])}
+                  />
+                ))}
+              </section>
+            );
+          })
+        )}
+      </div>
+
+      <div className='px-3 pt-2 pb-3'>{bar}</div>
+    </div>
+  );
+}

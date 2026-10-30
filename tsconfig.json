@@ -1,0 +1,13 @@
+{
+  // Editor + shadcn CLI entry only. Real builds use each package's own tsconfig.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./apps/extension/src/*"],
+      "@kalnote/shared": ["./packages/shared/src/index.ts"],
+      "@kalnote/shared/*": ["./packages/shared/src/*"]
+    }
+  },
+  "files": []
+}

@@ -1,0 +1,371 @@
+/* In-page KalNote UI. Lives in a closed shadow root, so page CSS can't reach
+   it and it can't leak out. Kalki palette; system font (loading the extension's
+   fonts into pages would expose web_accessible_resources). */
+/* Font and colour live on .layer, not :host: the host carries an inline
+   all:initial !important, which beats :host rules and would reset the font to
+   the browser default serif. */
+.layer {
+  --paper: #fcfcfe;
+  --forest: #1e201f;
+  --forest-2: #2c2e2d;
+  --forest-3: #3d3f3e;
+  --coral: #ff8c69;
+  --mint: #9effbf;
+  --gold: #f4d35e;
+  --muted: #8b8e8c;
+}
+/* Same 4px themed scrollbar and coral selection as the side panel. */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgb(30 32 31 / 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #ff8c69;
+}
+::selection {
+  background-color: rgb(255 140 105 / 0.4);
+  color: #1e201f;
+}
+[hidden] {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+.layer {
+  position: fixed;
+  font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1e201f;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
+/* Hover target */
+.hover {
+  position: fixed;
+  border: 2px solid var(--coral);
+  background: rgb(255 140 105 / 0.12);
+  border-radius: 3px;
+  transition:
+    top 60ms ease-out,
+    left 60ms ease-out,
+    width 60ms ease-out,
+    height 60ms ease-out;
+}
+.tag {
+  position: fixed;
+  max-width: 320px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--forest);
+  color: var(--paper);
+  font: 500 11px/16px ui-monospace, 'Cascadia Code', Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag b {
+  color: var(--coral);
+  font-weight: 600;
+}
+
+/* Region drag */
+.region {
+  position: fixed;
+  border: 2px dashed var(--forest);
+  background: rgb(244 211 94 / 0.18);
+  border-radius: 3px;
+  outline: 1px solid rgb(255 255 255 / 0.7);
+}
+
+/* Pins: centred on the target's top-left corner. */
+.pin {
+  position: fixed;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--forest);
+  color: var(--paper);
+  border: 2px solid var(--paper);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  font: 700 10px/16px ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+  pointer-events: auto;
+  cursor: default;
+  transform: translate(-50%, -50%);
+  transition: opacity 150ms ease;
+}
+.pin.text {
+  background: #1f6f43;
+}
+.pin.region {
+  background: #8a6a00;
+}
+/* The spotlight card already shows this note's number. */
+.pin.active {
+  opacity: 0;
+}
+.mark {
+  position: fixed;
+  border: 1.5px dashed var(--forest);
+  border-radius: 3px;
+  opacity: 0.4;
+}
+
+/* Spotlight: clicking a note in the panel */
+.spot {
+  transition: opacity 220ms ease;
+}
+.spot.out {
+  opacity: 0;
+}
+.spot-ring {
+  position: fixed;
+  border: 2px solid var(--coral);
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(255 140 105 / 0.22);
+  animation:
+    spot-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    spot-pulse 1100ms ease-out 220ms 2;
+}
+@keyframes spot-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+@keyframes spot-pulse {
+  0% {
+    box-shadow:
+      0 0 0 3px rgb(255 140 105 / 0.22),
+      0 0 0 0 rgb(255 140 105 / 0.5);
+  }
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(255 140 105 / 0.22),
+      0 0 0 14px rgb(255 140 105 / 0);
+  }
+}
+.spot-card {
+  position: fixed;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px 9px;
+  border-radius: 9px;
+  background: var(--forest);
+  color: var(--paper);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  animation: pop 160ms ease-out;
+}
+.spot-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.spot-num {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--coral);
+  color: var(--forest);
+  font: 700 10px/18px ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+}
+.spot-kind {
+  color: #b9bcba;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.spot-note {
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.spot-card.missing .spot-num {
+  background: var(--gold);
+}
+
+/* Mode pill */
+.pill {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--paper);
+  font-size: 12px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 0 0 3px rgb(255 140 105 / 0.3);
+}
+.pill kbd {
+  font: 600 10px/1 ui-monospace, monospace;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--forest-3);
+  color: var(--paper);
+}
+.pill .muted {
+  color: #b9bcba;
+}
+.pill button {
+  all: unset;
+  cursor: pointer;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--forest-3);
+  font-weight: 600;
+}
+.pill button:hover {
+  background: #4c4f4d;
+}
+
+/* Composer */
+.composer {
+  position: fixed;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--forest);
+  border: 1px solid #e3e3e7;
+  box-shadow:
+    0 10px 30px rgb(30 32 31 / 0.18),
+    0 2px 6px rgb(30 32 31 / 0.08);
+  pointer-events: auto;
+  animation: pop 120ms ease-out;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+.composer .head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.chip {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.chip.element {
+  background: #ffe6dd;
+}
+.chip.text {
+  background: #ddffe9;
+}
+.chip.region {
+  background: #fcf3d2;
+}
+.hint {
+  flex: 1;
+  min-width: 0;
+  color: #646866;
+  font: 11px/16px ui-monospace, 'Cascadia Code', Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shot {
+  flex: none;
+  color: #646866;
+  font-size: 10px;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  max-height: 260px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid #dedee3;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--forest);
+  font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  outline: none;
+}
+textarea:focus {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 3px rgb(30 32 31 / 0.12);
+}
+textarea.invalid {
+  border-color: #d93f3f;
+  box-shadow: 0 0 0 3px rgb(217 63 63 / 0.15);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.foot .keys {
+  flex: 1;
+  color: #8b8e8c;
+  font-size: 11px;
+}
+.btn {
+  all: unset;
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.btn.ghost {
+  color: #646866;
+}
+.btn.ghost:hover {
+  background: #f0f0f2;
+}
+.btn.primary {
+  background: var(--forest);
+  color: var(--paper);
+}
+.btn.primary:hover {
+  background: var(--forest-3);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}

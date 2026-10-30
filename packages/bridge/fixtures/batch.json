@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "batchId": "batch_fixture_0001",
+  "submittedAt": "2026-10-30T12:00:00.000Z",
+  "annotations": [
+    {
+      "id": "ann_0001",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Increase the heading size and reduce the line height.",
+      "rect": { "x": 120, "y": 240, "w": 640, "h": 72 },
+      "viewport": { "w": 1440, "h": 900, "dpr": 1.25 },
+      "selector": "section.hero > h1",
+      "findBy": { "testid": "hero-title", "text": "Experience the Divine Kailash Yatra" },
+      "tag": "h1",
+      "openTag": "<h1 class=\"hero-title text-4xl\" data-testid=\"hero-title\">",
+      "elementText": "Experience the Divine Kailash Yatra",
+      "styles": { "font-size": "36px", "line-height": "54px" },
+      "createdAt": "2026-10-30T11:58:00.000Z",
+      "screenshot": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+    },
+    {
+      "id": "ann_0002",
+      "kind": "text",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Show every day of the itinerary inline instead of behind accordions.",
+      "rect": { "x": 80, "y": 1800, "w": 900, "h": 40 },
+      "viewport": { "w": 1440, "h": 900, "dpr": 1.25 },
+      "quote": "Day 1: Arrival in Kathmandu",
+      "prefix": "Detailed itinerary ",
+      "suffix": " Day 2: Fly to",
+      "headings": ["Detailed itinerary"],
+      "createdAt": "2026-10-30T11:59:00.000Z"
+    }
+  ]
+}

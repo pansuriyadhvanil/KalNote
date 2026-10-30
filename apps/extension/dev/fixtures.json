@@ -1,0 +1,750 @@
+{
+  "drafts": [
+    {
+      "id": "ann_fx001",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Increase the heading size and reduce the line height.",
+      "rect": {
+        "x": 90,
+        "y": 320,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:01:00.000Z",
+      "tag": "h1",
+      "selector": "section.hero > h1",
+      "findBy": {
+        "testid": "hero-title",
+        "text": "Experience the Divine Kailash Yatra"
+      }
+    },
+    {
+      "id": "ann_fx002",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Keep this card sticky while the hero section scrolls.",
+      "rect": {
+        "x": 100,
+        "y": 440,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:02:00.000Z",
+      "tag": "div",
+      "selector": "div.package-pricing-card",
+      "findBy": {
+        "cls": "package-pricing-card"
+      }
+    },
+    {
+      "id": "ann_fx003",
+      "kind": "region",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Convert the gallery into a horizontal marquee that pauses on hover.",
+      "rect": {
+        "x": 0,
+        "y": 1400,
+        "w": 1280,
+        "h": 360
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:03:00.000Z",
+      "tag": "section"
+    },
+    {
+      "id": "ann_fx004",
+      "kind": "text",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Show every day of the itinerary inline instead of behind accordions.",
+      "rect": {
+        "x": 120,
+        "y": 680,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:04:00.000Z",
+      "quote": "Day 1: Arrival in Kathmandu",
+      "prefix": "Detailed itinerary",
+      "suffix": "Day 2",
+      "headings": [
+        "Detailed itinerary"
+      ]
+    },
+    {
+      "id": "ann_fx005",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Book now button should use the brand coral and be full width on mobile.",
+      "rect": {
+        "x": 130,
+        "y": 800,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:05:00.000Z",
+      "tag": "button",
+      "selector": "button.btn-book",
+      "findBy": {
+        "text": "Book now",
+        "cls": "btn btn-book"
+      }
+    },
+    {
+      "id": "ann_fx006",
+      "kind": "text",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Typo: “inclusive” should be “all-inclusive”.",
+      "rect": {
+        "x": 140,
+        "y": 920,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:06:00.000Z",
+      "quote": "15 days · inclusive",
+      "headings": [
+        "Pricing"
+      ]
+    },
+    {
+      "id": "ann_fx007",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "note": "Footer links are too close together; add 12px gap.",
+      "rect": {
+        "x": 150,
+        "y": 1040,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:07:00.000Z",
+      "tag": "nav",
+      "selector": "footer > nav",
+      "findBy": {
+        "ariaLabel": "Footer"
+      }
+    },
+    {
+      "id": "ann_fx008",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Hero image is blurry on retina screens: use the 2x asset.",
+      "rect": {
+        "x": 160,
+        "y": 1160,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:08:00.000Z",
+      "tag": "img",
+      "selector": "img.hero-img",
+      "findBy": {
+        "cls": "hero-img"
+      }
+    },
+    {
+      "id": "ann_fx009",
+      "kind": "region",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "This whole FAQ block needs more vertical spacing between questions.",
+      "rect": {
+        "x": 120,
+        "y": 2200,
+        "w": 900,
+        "h": 480
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:09:00.000Z"
+    },
+    {
+      "id": "ann_fx010",
+      "kind": "text",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Make this disclaimer smaller and muted.",
+      "rect": {
+        "x": 180,
+        "y": 1400,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:10:00.000Z",
+      "quote": "Prices subject to change without notice",
+      "headings": [
+        "Booking",
+        "Terms"
+      ]
+    },
+    {
+      "id": "ann_fx011",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Enquiry form: show inline validation errors under each field.",
+      "rect": {
+        "x": 190,
+        "y": 1520,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:11:00.000Z",
+      "tag": "form",
+      "selector": "#enquiry",
+      "findBy": {
+        "id": "enquiry"
+      }
+    },
+    {
+      "id": "ann_fx012",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Phone input should accept +91 country code.",
+      "rect": {
+        "x": 200,
+        "y": 1640,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:12:00.000Z",
+      "tag": "input",
+      "selector": "input[name=phone]",
+      "findBy": {
+        "name": "phone",
+        "label": "Phone number"
+      }
+    },
+    {
+      "id": "ann_fx013",
+      "kind": "element",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Replace the stock map screenshot with an embedded route map.",
+      "rect": {
+        "x": 210,
+        "y": 1760,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:13:00.000Z",
+      "tag": "figure",
+      "selector": "figure.route-map"
+    },
+    {
+      "id": "ann_fx014",
+      "kind": "text",
+      "pageUrl": "https://example.com/packages/char-dham",
+      "pageTitle": "Char Dham Yatra",
+      "note": "Bold the departure dates.",
+      "rect": {
+        "x": 220,
+        "y": 1880,
+        "w": 420,
+        "h": 64
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1.25
+      },
+      "hasShot": false,
+      "createdAt": "2026-10-30T11:14:00.000Z",
+      "quote": "Departures: May 12, June 3, June 24",
+      "headings": [
+        "Dates"
+      ]
+    }
+  ],
+  "history": [
+    {
+      "batchId": "kn_fixture_sending",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx001",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Increase the heading size and reduce the line height.",
+          "rect": {
+            "x": 90,
+            "y": 320,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:01:00.000Z",
+          "tag": "h1",
+          "selector": "section.hero > h1",
+          "findBy": {
+            "testid": "hero-title",
+            "text": "Experience the Divine Kailash Yatra"
+          }
+        },
+        {
+          "id": "ann_fx002",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Keep this card sticky while the hero section scrolls.",
+          "rect": {
+            "x": 100,
+            "y": 440,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:02:00.000Z",
+          "tag": "div",
+          "selector": "div.package-pricing-card",
+          "findBy": {
+            "cls": "package-pricing-card"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T12:00:00.000Z",
+      "updatedAt": "2026-10-30T12:00:00.000Z",
+      "status": "sending"
+    },
+    {
+      "batchId": "kn_fixture_accepted",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx003",
+          "kind": "region",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Convert the gallery into a horizontal marquee that pauses on hover.",
+          "rect": {
+            "x": 0,
+            "y": 1400,
+            "w": 1280,
+            "h": 360
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:03:00.000Z",
+          "tag": "section"
+        },
+        {
+          "id": "ann_fx004",
+          "kind": "text",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Show every day of the itinerary inline instead of behind accordions.",
+          "rect": {
+            "x": 120,
+            "y": 680,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:04:00.000Z",
+          "quote": "Day 1: Arrival in Kathmandu",
+          "prefix": "Detailed itinerary",
+          "suffix": "Day 2",
+          "headings": [
+            "Detailed itinerary"
+          ]
+        }
+      ],
+      "submittedAt": "2026-10-30T11:59:00.000Z",
+      "updatedAt": "2026-10-30T11:59:00.000Z",
+      "status": "accepted"
+    },
+    {
+      "batchId": "kn_fixture_injected",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx005",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Book now button should use the brand coral and be full width on mobile.",
+          "rect": {
+            "x": 130,
+            "y": 800,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:05:00.000Z",
+          "tag": "button",
+          "selector": "button.btn-book",
+          "findBy": {
+            "text": "Book now",
+            "cls": "btn btn-book"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T11:57:00.000Z",
+      "updatedAt": "2026-10-30T11:57:00.000Z",
+      "status": "injected"
+    },
+    {
+      "batchId": "kn_fixture_received",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx006",
+          "kind": "text",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Typo: “inclusive” should be “all-inclusive”.",
+          "rect": {
+            "x": 140,
+            "y": 920,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:06:00.000Z",
+          "quote": "15 days · inclusive",
+          "headings": [
+            "Pricing"
+          ]
+        },
+        {
+          "id": "ann_fx007",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "note": "Footer links are too close together; add 12px gap.",
+          "rect": {
+            "x": 150,
+            "y": 1040,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:07:00.000Z",
+          "tag": "nav",
+          "selector": "footer > nav",
+          "findBy": {
+            "ariaLabel": "Footer"
+          }
+        },
+        {
+          "id": "ann_fx008",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Hero image is blurry on retina screens: use the 2x asset.",
+          "rect": {
+            "x": 160,
+            "y": 1160,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:08:00.000Z",
+          "tag": "img",
+          "selector": "img.hero-img",
+          "findBy": {
+            "cls": "hero-img"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T11:52:00.000Z",
+      "updatedAt": "2026-10-30T11:52:00.000Z",
+      "status": "received"
+    },
+    {
+      "batchId": "kn_fixture_done",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx009",
+          "kind": "region",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "This whole FAQ block needs more vertical spacing between questions.",
+          "rect": {
+            "x": 120,
+            "y": 2200,
+            "w": 900,
+            "h": 480
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:09:00.000Z"
+        },
+        {
+          "id": "ann_fx010",
+          "kind": "text",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Make this disclaimer smaller and muted.",
+          "rect": {
+            "x": 180,
+            "y": 1400,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:10:00.000Z",
+          "quote": "Prices subject to change without notice",
+          "headings": [
+            "Booking",
+            "Terms"
+          ]
+        },
+        {
+          "id": "ann_fx011",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Enquiry form: show inline validation errors under each field.",
+          "rect": {
+            "x": 190,
+            "y": 1520,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:11:00.000Z",
+          "tag": "form",
+          "selector": "#enquiry",
+          "findBy": {
+            "id": "enquiry"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T11:15:00.000Z",
+      "updatedAt": "2026-10-30T11:15:00.000Z",
+      "status": "done",
+      "summary": "Made the pricing card sticky (Hero.tsx), enlarged the h1 and tightened its line-height, converted the gallery to a CSS marquee."
+    },
+    {
+      "batchId": "kn_fixture_failed",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx012",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Phone input should accept +91 country code.",
+          "rect": {
+            "x": 200,
+            "y": 1640,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:12:00.000Z",
+          "tag": "input",
+          "selector": "input[name=phone]",
+          "findBy": {
+            "name": "phone",
+            "label": "Phone number"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T10:00:00.000Z",
+      "updatedAt": "2026-10-30T10:00:00.000Z",
+      "status": "failed",
+      "error": "The bridge rejected your token.",
+      "errorKind": "bad_token"
+    }
+  ],
+  "bridges": [
+    {
+      "version": "0.1.0",
+      "project": "kalki-travel-web",
+      "cwd": "E:/work/kalki-travel-web",
+      "port": 8790,
+      "channelConfirmed": true
+    },
+    {
+      "version": "0.1.0",
+      "project": "kalnote",
+      "cwd": "E:/personal-backup/personal/kalnote",
+      "port": 8791,
+      "channelConfirmed": false
+    },
+    {
+      "version": "0.1.0",
+      "project": "nivrity-crm",
+      "cwd": "E:/personal-backup/clients/Nivrity/crm",
+      "port": 8792,
+      "channelConfirmed": false
+    }
+  ],
+  "settings": {
+    "token": "dev-token",
+    "targetCwd": "E:/work/kalki-travel-web",
+    "screenshots": true,
+    "theme": "system"
+  },
+  "page": {
+    "tabId": 1,
+    "url": "https://example.com/packages/kailash-yatra",
+    "title": "Kailash Yatra Package",
+    "supported": true
+  },
+  "lockedPage": {
+    "tabId": 2,
+    "url": "chrome://extensions/",
+    "title": "Extensions",
+    "supported": false
+  }
+}

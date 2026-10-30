@@ -1,0 +1,76 @@
+# KalNote
+
+You annotate a live web page in a Chrome side panel, pick the notes you want, and click **Send to Claude Code**. The notes arrive in your **already running** Claude Code session, and Claude implements them in your repo.
+
+- **Capture:** click an element, select text, or Shift-drag a region. Each note carries locator hints (data-testid, label, text, a stable selector, React/Vue/Svelte component names) and, optionally, a cropped screenshot.
+- **You decide when to send.** Notes stay local drafts until you select them and press Send.
+- **Delivery:**
+  - A [Claude Code channel](https://code.claude.com/docs/en/channels) pushes the batch into the open session.
+  - If channels are off, a `UserPromptSubmit` hook attaches the batch to your next prompt instead.
+  - Claude reports back through an MCP tool, so the panel shows *waiting → Claude acknowledged → done* honestly. A 2xx from the bridge never counts as "received".
+
+The design reasoning is in [`docs/research.md`](docs/research.md).
+
+## Setup
+
+You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with claude.ai or a Console API key. Channels are a research preview: they're unavailable on Bedrock, Vertex and Foundry, and Team/Enterprise orgs need `channelsEnabled`.
+
+1. **Build** (repo root):
+   ```sh
+   npm install
+   npm run build
+   ```
+2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Pin KalNote; clicking it opens the side panel.
+3. **Connect a project.** In the repo you want Claude to edit, run:
+   ```sh
+   node <path-to-kalnote>/packages/bridge/dist/cli.js init
+   ```
+   It merges these into the project, without overwriting anything else:
+   - `.mcp.json`: the `kalnote` MCP server
+   - `.claude/settings.json`: the fallback hook and permissions for the three `mcp__kalnote__*` tools
+
+   It also prints your **bridge token**.
+4. **Start Claude Code with the channel** in that project:
+   ```sh
+   claude --dangerously-load-development-channels server:kalnote
+   ```
+   Accept the development-channel warning and the "New MCP server found" prompt on first run.
+5. **Pair.** In the panel, open **Settings**, paste the token, and click **Test connection**. The header dot turns mint and shows your project name.
+
+## Using it
+
+1. Press **Annotate this page**, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>. While annotating, the page's own clicks, menus and drags are paused.
+2. Make notes:
+   - Click an element.
+   - Select text.
+   - <kbd>Shift</kbd>+drag a region.
+
+   Write the note and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. <kbd>Esc</kbd> cancels the note; <kbd>Esc</kbd> again leaves annotate mode.
+3. Notes persist across reloads and SPA routes, grouped by page. Click a note in the panel to scroll to its target and flash it; the panel navigates to the page first if needed.
+4. Select notes (one page or several) and click **Send to Claude**. The bar then tracks the batch; **History** keeps every batch, with *Copy as Markdown* and *Send again*.
+5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small KalNote / Kalki Solutions signature. Copy works even when Claude Code isn't running.
+
+Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the target project in **Settings**.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Header says **Claude Code offline** | Claude Code isn't running in a project that has the `kalnote` server, or wasn't started with the channel flag. Run `/mcp` in Claude Code to check the server. |
+| Sent, but it stays **waiting for Claude** | The channel didn't register: the flag is missing, org policy blocks it, or it's a runtime issue. Type any prompt in Claude Code and the hook attaches the batch. If you're on the v2 MCP runtime, try `"env": { "MCP_PROTOCOL_NEGOTIATION": "legacy" }` in `.claude/settings.json`. |
+| **Token rejected** | Paste the output of `node packages/bridge/dist/cli.js token` (or `npm run token`) into Settings. |
+| Panel says it can't annotate the page | Chrome blocks extensions on `chrome://` pages, the Web Store and the PDF viewer. For `file://` pages, enable *Allow access to file URLs* on the extension card. |
+| Debug the bridge | `claude --debug --dangerously-load-development-channels server:kalnote`, then read `~/.claude/debug/<session-id>.txt`. The bridge logs only to stderr. |
+
+Batches, Markdown and screenshots are stored in `<project>/.kalnote/batches/` (git-ignored automatically).
+
+## Development
+
+```sh
+npm run verify     # typecheck, build, bridge tests, side-panel smoke scenarios
+npm run fixtures   # every panel state at /dev/fixtures.html (?dark for dark); capture harness at /dev/page.html
+npm run dev:ext    # watch-build the extension
+node packages/bridge/fixtures/send.mjs   # POST a sample batch to a running bridge and watch its state
+```
+
+See [`AGENTS.md`](AGENTS.md) for the architecture, layout and conventions.

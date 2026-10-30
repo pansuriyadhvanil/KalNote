@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kailash Yatra Package · KalNote capture harness</title>
+    <style>
+      /* Deliberately hostile page CSS: if any of this reaches the overlay, isolation is broken. */
+      * { box-sizing: border-box; }
+      div, textarea, button { font-family: Georgia, serif !important; color: magenta; }
+      body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #1e201f; background: #fcfcfe; }
+      header { position: sticky; top: 0; z-index: 50; display: flex; gap: 16px; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e3e3e7; }
+      header nav a { color: #1e201f; margin-right: 12px; }
+      .hero { padding: 72px 24px; background: #1e201f; color: #fcfcfe; }
+      .hero h1 { font-size: 36px; line-height: 1.5; margin: 0 0 8px; }
+      .wrap main { min-width: 0; }
+      .wrap { max-width: 980px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1fr 300px; gap: 24px; }
+      .package-pricing-card { position: relative; padding: 16px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+      .btn-book { display: inline-flex; gap: 6px; align-items: center; padding: 8px 14px; border: 0; border-radius: 8px; background: #1e201f; color: #fff; cursor: pointer; }
+      .gallery { display: flex; gap: 12px; overflow-x: auto; padding: 8px 0; }
+      .gallery div { flex: none; width: 220px; height: 140px; border-radius: 8px; background: linear-gradient(135deg, #ff8c69, #f4d35e); }
+      .scroller { height: 160px; overflow: auto; border: 1px dashed #aaa; padding: 8px 12px; }
+      form { display: grid; gap: 8px; }
+      input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+      #log { position: fixed; left: 12px; bottom: 12px; width: 360px; max-height: 180px; overflow: auto; padding: 8px; font: 11px/1.4 ui-monospace, monospace; background: #fff; border: 1px solid #ccc; border-radius: 6px; z-index: 40; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Kailash Travels</strong>
+      <nav>
+        <a href="/elsewhere" data-route="/packages/kailash-yatra">Kailash</a>
+        <a href="/elsewhere" data-route="/packages/char-dham">Char Dham</a>
+        <a href="https://example.com" target="_blank">External</a>
+      </nav>
+      <button class="btn-book" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg> Search</button>
+    </header>
+
+    <section class="hero"><h1 data-testid="hero-title">Experience the Divine Kailash Yatra</h1><p>15 days through Nepal and Tibet.</p></section>
+
+    <div class="wrap">
+      <main>
+        <h2>Gallery</h2>
+        <div class="gallery"><div></div><div></div><div></div><div></div><div></div></div>
+
+        <h2>Detailed itinerary</h2>
+        <p>Day 1: Arrival in Kathmandu. Transfer to the hotel and briefing.</p>
+        <p>Day 2: Fly to Nepalgunj, then Simikot by small aircraft.</p>
+        <p>Day 3: Trek to Hilsa and cross into Tibet.</p>
+
+        <h2>Scroll container</h2>
+        <div class="scroller">
+          <p>Inner scrolling content 1</p><p>Inner scrolling content 2</p><p>Inner scrolling content 3</p>
+          <p id="deep">Deep item that needs scrolling to reach</p><p>Inner scrolling content 5</p><p>Inner scrolling content 6</p>
+        </div>
+
+        <h2>Enquiry</h2>
+        <form id="enquiry" onsubmit="event.preventDefault(); log('FORM SUBMITTED (should not happen while annotating)')">
+          <label>Name <input name="name" placeholder="Your name" /></label>
+          <label>Phone number <input name="phone" /></label>
+          <button class="btn-book" type="submit">Send enquiry</button>
+        </form>
+        <p style="height: 900px">Spacer for long-page and off-screen crops.</p>
+        <p id="bottom">Bottom of the page: annotate me to test scroll-into-view before capture.</p>
+      </main>
+      <aside>
+        <div class="package-pricing-card">
+          <h3>₹1,85,000</h3>
+          <p>15 days · inclusive</p>
+          <button class="btn-book" onclick="log('BUTTON CLICKED (should not happen while annotating)')">Book now</button>
+        </div>
+      </aside>
+    </div>
+
+    <pre id="log"></pre>
+    <script type="module" src="./page.ts"></script>
+  </body>
+</html>

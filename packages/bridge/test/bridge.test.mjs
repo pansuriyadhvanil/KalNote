@@ -1,0 +1,195 @@
+// End-to-end check of the built bridge: real stdio MCP connection, real HTTP
+// ingress, real hook process. Run with `npm test` from the repo root.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/batch.json', import.meta.url)), 'utf8'));
+
+const project = mkdtempSync(join(tmpdir(), 'kalnote-proj-'));
+const home = mkdtempSync(join(tmpdir(), 'kalnote-home-'));
+const env = { ...process.env, CLAUDE_PROJECT_DIR: project, KALNOTE_HOME: home };
+
+let client, port, token;
+const notifications = [];
+
+function http(method, path, { headers = {}, body, host } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path,
+        // undefined drops a header (e.g. Origin, which Chrome may omit on extension GETs)
+        headers: Object.fromEntries(
+          Object.entries({
+            Host: host ?? `127.0.0.1:${port}`,
+            Origin: 'chrome-extension://testextensionid',
+            Authorization: `Bearer ${token}`,
+            ...headers,
+          }).filter(([, v]) => v !== undefined),
+        ),
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => (data += c));
+        res.on('end', () => resolve({ status: res.statusCode, json: data ? JSON.parse(data) : null }));
+      },
+    );
+    req.on('error', reject);
+    if (body !== undefined) req.write(typeof body === 'string' ? body : JSON.stringify(body));
+    req.end();
+  });
+}
+
+const post = (body, headers = {}) =>
+  http('POST', '/batches', { body, headers: { 'Content-Type': 'application/json', ...headers } });
+
+const runHook = () =>
+  execFileSync(process.execPath, [join(dist, 'hook.js')], { input: JSON.stringify({ cwd: project }), env }).toString();
+
+before(async () => {
+  const transport = new StdioClientTransport({ command: process.execPath, args: [join(dist, 'index.js')], env, stderr: 'pipe' });
+  const listening = new Promise((resolve) => {
+    let buf = '';
+    transport.stderr.on('data', (c) => {
+      buf += c;
+      const m = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(buf);
+      if (m) resolve(Number(m[1]));
+    });
+  });
+  client = new Client({ name: 'test', version: '0' });
+  client.setNotificationHandler(
+    z.object({ method: z.literal('notifications/claude/channel'), params: z.object({ content: z.string(), meta: z.record(z.string(), z.string()) }) }),
+    (n) => notifications.push(n.params),
+  );
+  await client.connect(transport);
+  port = await listening;
+  token = readFileSync(join(home, 'token'), 'utf8').trim();
+});
+
+after(async () => {
+  await client?.close();
+  rmSync(project, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('declares the claude/channel capability and three tools', async () => {
+  assert.deepEqual(client.getServerCapabilities()?.experimental?.['claude/channel'], {});
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'acknowledge_annotation_batch',
+    'get_annotation_batch',
+    'list_pending_annotation_batches',
+  ]);
+});
+
+test('rejects bad host, origin and token', async () => {
+  assert.equal((await http('GET', '/health', { host: 'evil.example:80' })).status, 403);
+  assert.equal((await http('GET', '/health', { headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await http('GET', '/health', { headers: { Authorization: 'Bearer nope' } })).status, 401);
+});
+
+test('a missing Origin passes (token is the gate)', async () => {
+  assert.equal((await http('GET', '/health', { headers: { Origin: undefined } })).status, 200);
+  assert.equal((await http('GET', '/health', { headers: { Origin: undefined, Authorization: undefined } })).status, 401);
+});
+
+test('health reports the project', async () => {
+  const { status, json } = await http('GET', '/health');
+  assert.equal(status, 200);
+  assert.equal(json.name, 'kalnote');
+  assert.equal(json.port, port);
+  assert.equal(json.cwd, project.replaceAll('\\', '/'));
+  assert.equal(json.channelConfirmed, false);
+});
+
+test('rejects wrong content type, invalid batch and oversized body', async () => {
+  assert.equal((await post(fixture, { 'Content-Type': 'text/plain' })).status, 415);
+  const bad = await post({ ...fixture, batchId: 'x' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.issues.join(), /batchId/);
+  assert.equal((await post({ ...fixture, extra: 1 })).status, 400);
+  assert.equal((await post('x'.repeat(8 * 1024 * 1024 + 10))).status, 413);
+});
+
+test('accepts a batch, stores it and pushes one channel event', async () => {
+  const res = await post(fixture);
+  assert.equal(res.status, 202);
+  assert.equal(res.json.status, 'accepted');
+
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(notifications.length, 1);
+  const n = notifications[0];
+  assert.equal(n.meta.batch_id, fixture.batchId);
+  assert.equal(n.meta.count, '2');
+  assert.match(n.content, /# KalNote batch batch_fixture_0001/);
+  assert.match(n.content, /Increase the heading size/);
+  assert.match(n.content, /acknowledge_annotation_batch/);
+
+  const dir = join(project, '.kalnote', 'batches', fixture.batchId);
+  assert.ok(existsSync(join(dir, 'ann_01.jpg')));
+  assert.match(n.content, /ann_01\.jpg/);
+  assert.equal(readFileSync(join(project, '.kalnote', '.gitignore'), 'utf8'), '*\n');
+  assert.ok(!readFileSync(join(dir, 'batch.json'), 'utf8').includes('base64'));
+});
+
+test('a re-sent batchId is idempotent', async () => {
+  const res = await post(fixture);
+  assert.equal(res.status, 200);
+  assert.equal(notifications.length, 1);
+});
+
+test('ack moves the state forward and confirms the channel', async () => {
+  const r = await client.callTool({ name: 'acknowledge_annotation_batch', arguments: { batch_id: fixture.batchId, status: 'received' } });
+  assert.ok(!r.isError);
+  assert.equal((await http('GET', `/batches/${fixture.batchId}`)).json.status, 'received');
+  assert.equal((await http('GET', '/health')).json.channelConfirmed, true);
+
+  await client.callTool({ name: 'acknowledge_annotation_batch', arguments: { batch_id: fixture.batchId, status: 'done', summary: 'Bigger hero' } });
+  const s = (await http('GET', `/batches/${fixture.batchId}`)).json;
+  assert.equal(s.status, 'done');
+  assert.equal(s.summary, 'Bigger hero');
+  assert.equal((await http('GET', '/batches/does_not_exist')).status, 404);
+});
+
+test('hook injects an unclaimed batch exactly once', async () => {
+  assert.equal(runHook(), '', 'acked batch must not be re-injected');
+
+  const second = { ...fixture, batchId: 'batch_fixture_0002' };
+  assert.equal((await post(second)).status, 202);
+  const tools = await client.callTool({ name: 'list_pending_annotation_batches', arguments: {} });
+  assert.match(tools.content[0].text, /batch_fixture_0002/);
+
+  const out = JSON.parse(runHook());
+  assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.match(out.hookSpecificOutput.additionalContext, /batch_fixture_0002/);
+  assert.equal((await http('GET', '/batches/batch_fixture_0002')).json.status, 'injected');
+  assert.equal(runHook(), '', 'second prompt injects nothing');
+
+  // A late ack still moves state forward, and the hook's injected never regresses it.
+  await client.callTool({ name: 'acknowledge_annotation_batch', arguments: { batch_id: 'batch_fixture_0002', status: 'received' } });
+  assert.equal((await http('GET', '/batches/batch_fixture_0002')).json.status, 'received');
+});
+
+test('hook sends a file path when the batch is too long to inline', async () => {
+  const many = {
+    ...fixture,
+    batchId: 'batch_fixture_0003',
+    annotations: Array.from({ length: 40 }, (_, i) => ({ ...fixture.annotations[1], id: `ann_${1000 + i}`, note: 'Long note '.repeat(30) })),
+  };
+  assert.equal((await post(many)).status, 202);
+  const ctx = JSON.parse(runHook()).hookSpecificOutput.additionalContext;
+  assert.ok(ctx.length < 10000);
+  assert.match(ctx, /batch_fixture_0003\/content\.md/);
+});

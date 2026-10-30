@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": true,
+    // One package.json at the root (E: is exFAT: no symlinks, so no npm
+    // workspaces). Shared code is imported by alias instead of by package.
+    "paths": {
+      "@kalnote/shared": ["./packages/shared/src/index.ts"],
+      "@kalnote/shared/*": ["./packages/shared/src/*"]
+    }
+  }
+}

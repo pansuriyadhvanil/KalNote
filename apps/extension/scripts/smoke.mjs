@@ -1,0 +1,140 @@
+/**
+ * Loads the BUILT side panel in a headless DOM with chrome.* mocked, once per
+ * scenario, and fails if it throws, logs a React error, or doesn't show the
+ * text that scenario must show. A panel that throws during render is just a
+ * blank pane in Chrome, so this is much cheaper to catch here (Nivrity pattern).
+ *
+ *   npm run build:ext && npm run smoke
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { JSDOM } from 'jsdom';
+
+const root = resolve(import.meta.dirname, '..');
+const fx = JSON.parse(readFileSync(join(root, 'dev', 'fixtures.json'), 'utf8'));
+const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
+
+/** name → [fixture overrides, strings that must appear] */
+const SCENARIOS = {
+  first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [], fresh: true }, ['Bridge token', 'KalNote']],
+  empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'kalki-travel-web']],
+  notes: [{}, ['Kailash Yatra Package', 'Char Dham Yatra', 'Increase the heading size', 'this page']],
+  offline: [{ bridges: [] }, ['Claude Code offline']],
+  choose: [{ settings: { ...fx.settings, targetCwd: null }, bridges: fx.bridges }, ['Choose a project']],
+  locked: [{ page: fx.lockedPage }, ['doesn’t allow annotating']],
+  mode_on: [{ mode: true }, ['Annotating · click, select or Shift-drag']],
+  waiting: [{ active: byStatus('accepted') }, ['waiting for Claude']],
+  acknowledged: [{ active: byStatus('received') }, ['Claude acknowledged']],
+  done: [{ active: byStatus('done') }, ['Claude finished', 'Made the pricing card sticky']],
+  failed: [{ active: byStatus('failed') }, ['The bridge rejected your token.']],
+};
+
+// Each scenario needs a fresh module registry: re-run self per scenario.
+if (!process.env.SMOKE_SCENARIO) {
+  const { spawnSync } = await import('node:child_process');
+  let failures = 0;
+  for (const name of Object.keys(SCENARIOS)) {
+    const r = spawnSync(process.execPath, [import.meta.filename], { stdio: 'inherit', env: { ...process.env, SMOKE_SCENARIO: name } });
+    if (r.status !== 0) failures++;
+  }
+  console.log(failures ? `\n${failures} smoke scenario(s) failed` : `\nall ${Object.keys(SCENARIOS).length} smoke scenarios passed`);
+  process.exit(failures ? 1 : 0);
+}
+
+const name = process.env.SMOKE_SCENARIO;
+const [over, expected] = SCENARIOS[name];
+const data = {
+  drafts: fx.drafts,
+  history: fx.history,
+  bridges: fx.bridges.slice(0, 1),
+  settings: fx.settings,
+  page: fx.page,
+  mode: false,
+  active: null,
+  fresh: false,
+  ...over,
+};
+
+const assets = join(root, 'dist', 'assets');
+const entry = readdirSync(assets).find((f) => f.startsWith('sidepanel-') && f.endsWith('.js'));
+if (!entry) {
+  console.error('No built panel bundle: run `npm run build:ext` first.');
+  process.exit(1);
+}
+
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+  url: 'http://localhost/sidepanel.html', // JSDOM gives chrome-extension:// an opaque origin (no localStorage)
+  pretendToBeVisual: true,
+});
+const errors = [];
+dom.window.addEventListener('error', (e) => errors.push(e.error ?? e.message));
+if (!data.fresh) dom.window.localStorage.setItem('kalnote.splashSeen', '0.1.0');
+
+const event = () => {
+  const fns = [];
+  return { addListener: (f) => fns.push(f), removeListener: (f) => fns.splice(fns.indexOf(f) >>> 0, 1), fire: (...a) => fns.forEach((f) => f(...a)) };
+};
+
+globalThis.chrome = {
+  runtime: {
+    getManifest: () => ({ version: '0.1.0' }),
+    sendMessage: async (msg) => {
+      switch (msg?.type) {
+        case 'GET_STATE':
+          return { ok: true, data: { drafts: data.drafts, history: data.history, settings: data.settings, page: data.page, mode: data.mode } };
+        case 'DISCOVER_BRIDGES':
+          return { ok: true, data: { bridges: data.bridges, unauthorized: false } };
+        default:
+          return { ok: true, data: null };
+      }
+    },
+    onMessage: event(),
+  },
+  storage: {
+    local: { get: async () => ({}), set: async () => {} },
+    session: { get: async () => (data.active ? { active: data.active } : {}), set: async () => {}, remove: async () => {} },
+    onChanged: event(),
+  },
+  tabs: { onActivated: event(), onUpdated: event(), create: async () => {} },
+  windows: { onFocusChanged: event() },
+};
+
+dom.window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+for (const key of [
+  'window', 'document', 'navigator', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent',
+  'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'matchMedia',
+]) {
+  Object.defineProperty(globalThis, key, { value: dom.window[key], writable: true, configurable: true });
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+
+const originalError = console.error;
+console.error = (...args) => {
+  errors.push(args.map(String).join(' '));
+  originalError(...args);
+};
+
+try {
+  await import(pathToFileURL(join(assets, entry)).href);
+} catch (err) {
+  console.error = originalError;
+  console.error(`FAIL  ${name}: bundle threw on load\n${err?.stack ?? err}`);
+  process.exit(1);
+}
+await new Promise((r) => setTimeout(r, 500));
+console.error = originalError;
+
+const text = dom.window.document.body.textContent ?? '';
+const missing = expected.filter((s) => !text.includes(s));
+if (name === 'first_run' && !dom.window.document.querySelector('.splash')) missing.push('<.splash> markup');
+if (name === 'first_run' && dom.window.document.documentElement.dataset.splash !== 'run') missing.push('html[data-splash=run]');
+
+if (errors.length || missing.length) {
+  console.error(`FAIL  ${name}`);
+  for (const e of errors) console.error(`  error: ${String(e?.stack ?? e).split('\n')[0]}`);
+  for (const m of missing) console.error(`  missing: ${m}`);
+  process.exit(1);
+}
+console.log(`ok    ${name}`);
+process.exit(0);

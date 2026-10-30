@@ -1,0 +1,178 @@
+/**
+ * KalNote design tokens: shadcn's variable contract, filled with the Kalki
+ * Solutions brand (kalkisolutions.com): paper #fcfcfe, forest #1e201f family,
+ * and coral / mint / gold accents. Layout density and the base layer follow
+ * the Nivrity extension.
+ *
+ * Fonts are bundled. An extension page's CSP blocks remote font hosts, so a
+ * Google Fonts <link> would silently fall back.
+ */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/sora';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #fcfcfe;
+  --foreground: #1e201f;
+  --card: #ffffff;
+  --card-foreground: #1e201f;
+  --popover: #ffffff;
+  --popover-foreground: #1e201f;
+  --primary: #1e201f;
+  --primary-foreground: #fcfcfe;
+  --secondary: #f0f0f2;
+  --secondary-foreground: #1e201f;
+  --muted: #f3f3f5;
+  --muted-foreground: #646866;
+  --accent: #ececef;
+  --accent-foreground: #1e201f;
+  --destructive: #d93f3f;
+  --destructive-foreground: #fcfcfe;
+  --border: #e3e3e7;
+  --input: #dedee3;
+  --ring: #1e201f;
+  --radius: 0.5rem;
+
+  /* Brand accents. Fills only: coral, mint and gold are too light for text on
+     paper, so text on them is always forest. */
+  --coral: #ff8c69;
+  --coral-soft: #ffe6dd;
+  --mint: #9effbf;
+  --mint-soft: #ddffe9;
+  --gold: #f4d35e;
+  --gold-soft: #fcf3d2;
+  --on-brand: #1e201f;
+
+  --shadow-xs: 0px 1px 2px 0px rgb(30 32 31 / 0.08);
+  --shadow-sm: 0px 1px 2px 0px rgb(30 32 31 / 0.12), 0px 1px 2px -1px rgb(30 32 31 / 0.12);
+  --shadow-md: 0px 1px 2px 0px rgb(30 32 31 / 0.12), 0px 2px 6px -1px rgb(30 32 31 / 0.14);
+}
+
+.dark {
+  --background: #1e201f;
+  --foreground: #fcfcfe;
+  --card: #2c2e2d;
+  --card-foreground: #fcfcfe;
+  --popover: #2c2e2d;
+  --popover-foreground: #fcfcfe;
+  --primary: #fcfcfe;
+  --primary-foreground: #1e201f;
+  --secondary: #2c2e2d;
+  --secondary-foreground: #fcfcfe;
+  --muted: #262827;
+  --muted-foreground: #a6a9a7;
+  --accent: #3d3f3e;
+  --accent-foreground: #fcfcfe;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #1e201f;
+  --border: #3d3f3e;
+  --input: #474948;
+  --ring: #a6a9a7;
+
+  --coral-soft: #4a2e25;
+  --mint-soft: #213a2b;
+  --gold-soft: #423a1d;
+
+  --shadow-xs: 0px 1px 2px 0px rgb(0 0 0 / 0.4);
+  --shadow-sm: 0px 1px 2px 0px rgb(0 0 0 / 0.45), 0px 1px 2px -1px rgb(0 0 0 / 0.45);
+  --shadow-md: 0px 1px 2px 0px rgb(0 0 0 / 0.45), 0px 2px 6px -1px rgb(0 0 0 / 0.5);
+}
+
+@theme {
+  --font-sans: 'Sora Variable', Sora, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-mint: var(--mint);
+  --color-mint-soft: var(--mint-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-on-brand: var(--on-brand);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+    outline-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 4px theme-coloured scrollbars everywhere. Deliberately no
+     scrollbar-width / scrollbar-color: since Chrome 121, setting either makes
+     Chrome ignore these ::-webkit-scrollbar rules, and `thin` is wider. */
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--coral);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--coral) 40%, transparent);
+    color: var(--foreground);
+  }
+
+  /* Theme switches shouldn't animate every surface. */
+  .theme-switching,
+  .theme-switching * {
+    transition: none !important;
+  }
+}

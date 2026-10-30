@@ -1,0 +1,234 @@
+/*
+ * KalNote splash, ported from splash-kit (src/app/splash.css). Changes:
+ * - Kalki mark only (no wordmark inside the SVG); "KalNote" is set in Sora below it.
+ * - Shorter timeline for a side panel (see Splash.tsx).
+ * - Fixed: the kit's `@keyframes splash-fallback-in` was missing its closing brace.
+ * - Fixed: the kit's reduced-motion rule hit every element on the page; it is scoped to .splash here.
+ * Shown only while <html data-splash="run"> (or as a contained preview in dev fixtures).
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  place-items: center;
+  color: var(--foreground);
+  animation: splash-fallback 400ms ease 7s forwards;
+}
+html[data-splash='run'] .splash,
+.splash.is-preview {
+  display: grid;
+}
+.splash.is-preview {
+  position: absolute;
+  animation: none;
+}
+html[data-splash='run'] [data-logo-target] {
+  opacity: 0;
+  animation: splash-fallback-in 300ms ease 7s forwards;
+}
+html[data-splash-controlled] .splash,
+html[data-splash-controlled] [data-logo-target] {
+  animation: none;
+}
+
+.splash__bg {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity;
+}
+.splash__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.splash__logo {
+  position: relative;
+  width: min(42vw, 132px);
+  aspect-ratio: 839.66 / 892.07;
+  transition: transform 700ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+.splash__logo > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.splash__fill {
+  opacity: 0;
+  will-change: opacity;
+  animation: logo-fill-in 500ms cubic-bezier(0.4, 0, 0.2, 1) 1300ms forwards;
+}
+.splash__lines {
+  will-change: opacity;
+  animation: logo-fade-out 400ms cubic-bezier(0.4, 0, 0.2, 1) 1600ms forwards;
+}
+.splash__lines path {
+  fill: none;
+  stroke: url(#kn-stroke);
+  stroke-width: 12; /* viewBox units: ~2px at 132px wide */
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: logo-draw var(--t) cubic-bezier(0.65, 0, 0.35, 1) var(--d) forwards;
+}
+
+/* The sheen brightens the artwork it crosses and leaves the background alone:
+   the blend alone isn't enough on a dark background, so the layer is also
+   masked to the mark's shape (mask-image is set inline from the logo path).
+   The box has the viewBox's aspect ratio, so 100% 100% maps it exactly. */
+.splash__sheen {
+  overflow: hidden;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+}
+.splash__sheen::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.9), transparent);
+  transform: translateX(-130%) skewX(-18deg);
+  will-change: transform;
+  animation: logo-sheen 700ms cubic-bezier(0.45, 0, 0.25, 1) 1700ms forwards;
+}
+
+.splash__word {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  opacity: 0;
+  transform: translateY(4px);
+  animation: word-in 500ms cubic-bezier(0.4, 0, 0.2, 1) 1000ms forwards;
+}
+
+/* Loading line: only while something holds the splash (`.is-waiting`). */
+.splash__wait {
+  position: relative;
+  width: 120px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.splash__wait::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--coral), transparent);
+  transform: translateX(-100%);
+  will-change: transform;
+  animation: splash-wait 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.splash.is-waiting .splash__wait {
+  opacity: 1;
+}
+
+.splash.is-skipped .splash__lines,
+.splash.is-skipped .splash__sheen {
+  display: none;
+}
+.splash.is-skipped .splash__fill,
+.splash.is-skipped .splash__word {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+.splash.is-leaving {
+  pointer-events: none;
+}
+.splash.is-leaving .splash__bg {
+  opacity: 0;
+}
+.splash.is-leaving .splash__wait {
+  opacity: 0;
+  transition-duration: 200ms;
+}
+.splash.is-leaving .splash__word {
+  animation: none;
+  opacity: 0;
+  transition: opacity 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.splash.is-leaving.is-fading .splash__logo {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__lines,
+  .splash__sheen {
+    display: none;
+  }
+  .splash__fill,
+  .splash__word {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .splash__logo,
+  .splash__bg {
+    transition-duration: 0.01ms;
+  }
+}
+
+@keyframes logo-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes logo-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes logo-fill-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes logo-sheen {
+  to {
+    transform: translateX(460%) skewX(-18deg);
+  }
+}
+@keyframes word-in {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes splash-wait {
+  to {
+    transform: translateX(250%);
+  }
+}
+@keyframes splash-fallback {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes splash-fallback-in {
+  to {
+    opacity: 1;
+  }
+}
