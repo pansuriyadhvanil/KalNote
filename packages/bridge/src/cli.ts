@@ -8,9 +8,9 @@ import { VERSION } from './version';
 
 const CLI = fileURLToPath(import.meta.url).replaceAll('\\', '/');
 const TOOLS = ['acknowledge_annotation_batch', 'get_annotation_batch', 'list_pending_annotation_batches'].map(
-  (t) => `mcp__kalnote__${t}`,
+  (t) => `mcp__pagenote__${t}`,
 );
-const LAUNCH = 'claude --dangerously-load-development-channels server:kalnote';
+const LAUNCH = 'claude --dangerously-load-development-channels server:pagenote';
 // Absolute node + CLI paths: Claude Code may start without your shell's PATH
 // (nvm etc.), and a bare `node` then fails with ENOENT. Re-run init after
 // upgrading Node.
@@ -43,7 +43,7 @@ function addHookAndTools(settingsFile: string) {
   const groups: Json[] = settings.hooks.UserPromptSubmit;
   // Ours in any form: the old `node ".../hook.js"` or `"<node>" ".../cli.js" hook`,
   // even if the install moved. Refresh them all to the current command.
-  const ours = (h: Json) => /kalnote.*([\\/]hook\.js|cli\.js"?\s+hook)/i.test(String(h.command ?? ''));
+  const ours = (h: Json) => /pagenote.*([\\/]hook\.js|cli\.js"?\s+hook)/i.test(String(h.command ?? ''));
   for (const g of groups) for (const h of g.hooks ?? []) if (ours(h)) h.command = HOOK_CMD;
   // Keep one: drop duplicates a repeated init or an older version may have left.
   let seen = false;
@@ -63,32 +63,32 @@ function tokenNote() {
 
   ${LAUNCH}
 
-Paste this token into the KalNote side panel (Settings → Bridge token):
+Paste this token into the PageNote side panel (Settings → Bridge token):
 
   ${ensureToken()}
 `;
 }
 
-/** Merges the KalNote server, hook and tool permissions into the current project. */
+/** Merges the PageNote server, hook and tool permissions into the current project. */
 function initProject() {
   const cwd = process.cwd();
 
   const mcpFile = join(cwd, '.mcp.json');
   const mcp = readJson(mcpFile);
   mcp.mcpServers ??= {};
-  mcp.mcpServers.kalnote = { command: process.execPath, args: [CLI, 'serve'] };
+  mcp.mcpServers.pagenote = { command: process.execPath, args: [CLI, 'serve'] };
   writeJson(mcpFile, mcp);
   addHookAndTools(join(cwd, '.claude', 'settings.json'));
 
-  console.log(`KalNote is set up in ${cwd}
+  console.log(`PageNote is set up in ${cwd}
 
-  .mcp.json              kalnote MCP server -> ${CLI} serve
+  .mcp.json              pagenote MCP server -> ${CLI} serve
   .claude/settings.json  UserPromptSubmit fallback hook + tool permissions
 
 ${tokenNote()}`);
 }
 
-/** Sets KalNote up for every project of one Claude account (user scope). */
+/** Sets PageNote up for every project of one Claude account (user scope). */
 function initGlobal(args: string[]) {
   const i = args.indexOf('--config-dir');
   const custom = i >= 0 ? args[i + 1] : process.env.CLAUDE_CONFIG_DIR;
@@ -97,27 +97,27 @@ function initGlobal(args: string[]) {
   // Claude Code keeps its user config in ~/.claude.json, not ~/.claude/.claude.json.
   const env = { ...process.env, ...(custom ? { CLAUDE_CONFIG_DIR: configDir } : {}) };
 
-  spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'kalnote'], { env, stdio: 'ignore' });
-  const add = spawnSync('claude', ['mcp', 'add', '--scope', 'user', 'kalnote', '--', process.execPath, CLI, 'serve'], {
+  spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'pagenote'], { env, stdio: 'ignore' });
+  const add = spawnSync('claude', ['mcp', 'add', '--scope', 'user', 'pagenote', '--', process.execPath, CLI, 'serve'], {
     env,
     encoding: 'utf8',
   });
   addHookAndTools(join(configDir, 'settings.json'));
 
-  console.log(`KalNote is set up for every project of ${configDir}
+  console.log(`PageNote is set up for every project of ${configDir}
 
   settings.json  UserPromptSubmit fallback hook + tool permissions`);
-  if (add.status === 0) console.log('  MCP server     registered at user scope as "kalnote"');
+  if (add.status === 0) console.log('  MCP server     registered at user scope as "pagenote"');
   else {
     console.log('  MCP server     could not run `claude mcp add` (is `claude` on your PATH?). Run this yourself:');
-    console.log(`    ${custom ? `CLAUDE_CONFIG_DIR=${q(configDir)} ` : ''}claude mcp add --scope user kalnote -- ${q(process.execPath)} ${q(CLI)} serve`);
+    console.log(`    ${custom ? `CLAUDE_CONFIG_DIR=${q(configDir)} ` : ''}claude mcp add --scope user pagenote -- ${q(process.execPath)} ${q(CLI)} serve`);
   }
   console.log(`\n${tokenNote()}`);
 }
 
-const HELP = `kalnote ${VERSION}: the bridge between the KalNote Chrome extension and Claude Code.
+const HELP = `pagenote ${VERSION}: the bridge between the PageNote Chrome extension and Claude Code.
 
-Usage: kalnote <command>
+Usage: pagenote <command>
 
   init                      Set up the current project (.mcp.json + fallback hook).
   init --global [--config-dir DIR]

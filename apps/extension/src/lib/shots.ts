@@ -6,7 +6,7 @@
  * Keys: annotation id, or `tmp:<random>` for a crop whose note is still being
  * written (renamed on save, swept after an hour if abandoned).
  */
-const DB = 'kalnote';
+const DB = 'pagenote';
 const STORE = 'shots';
 type Row = { blob: Blob; at: number };
 

@@ -6,7 +6,7 @@ import {
   type HistoryEntry,
   type NoteProject,
   type Settings,
-} from '@kalnote/shared/messages';
+} from '@pagenote/shared/messages';
 
 /** The service worker is the only writer of chrome.storage. Every
  *  read-modify-write goes through `mutate` so concurrent messages can't
@@ -69,7 +69,7 @@ export async function takeFocus(tabId: number): Promise<string | null> {
 export class PanelError extends Error {
   constructor(
     message: string,
-    readonly kind: import('@kalnote/shared/messages').ErrorKind = 'generic',
+    readonly kind: import('@pagenote/shared/messages').ErrorKind = 'generic',
   ) {
     super(message);
   }

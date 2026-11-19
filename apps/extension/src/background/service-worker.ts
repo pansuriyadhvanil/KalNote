@@ -1,4 +1,4 @@
-import type { Annotation, Batch, SourceHint } from '@kalnote/shared/schema';
+import type { Annotation, Batch, SourceHint } from '@pagenote/shared/schema';
 import {
   isSupportedUrl,
   KEYS,
@@ -14,7 +14,7 @@ import {
   type PanelResponse,
   type PanelState,
   type ToContent,
-} from '@kalnote/shared/messages';
+} from '@pagenote/shared/messages';
 import { blobToDataUrl, deleteShots, getShot, putShot, renameShot, sweepTmpShots } from '@/lib/shots';
 import { discover, fetchState, postBatch, resolveTarget, takesProjectName } from './bridge';
 import { captureCrop } from './capture';
@@ -343,9 +343,9 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
 /** Runs in the page's own JS world to read framework component names, which
  *  the isolated content-script world can't see. Must be self-contained. */
 function readSourceHint(): SourceHint | null {
-  const el = document.querySelector('[data-kalnote-pick]') as (Element & Record<string, any>) | null;
+  const el = document.querySelector('[data-pagenote-pick]') as (Element & Record<string, any>) | null;
   if (!el) return null;
-  el.removeAttribute('data-kalnote-pick');
+  el.removeAttribute('data-pagenote-pick');
   const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
 
   const fiberKey = Object.keys(el).find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
@@ -401,7 +401,7 @@ async function handleContent(msg: ContentRequest, tab: chrome.tabs.Tab): Promise
         await putShot(shotId, blob);
         return { shotId };
       } catch (err) {
-        console.warn('[kalnote] capture failed', err);
+        console.warn('[pagenote] capture failed', err);
         return { shotId: null };
       }
     }

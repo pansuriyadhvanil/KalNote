@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Loader2Icon } from 'lucide-react';
-import type { AnnotationKind } from '@kalnote/shared/schema';
+import type { AnnotationKind } from '@pagenote/shared/schema';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 

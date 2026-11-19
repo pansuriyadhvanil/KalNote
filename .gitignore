@@ -2,5 +2,5 @@ node_modules/
 dist/
 *.zip
 *.log
-.kalnote/
+.pagenote/
 .DS_Store

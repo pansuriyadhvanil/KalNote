@@ -1,15 +1,13 @@
 import { useMemo, useState } from 'react';
 import { MousePointerClickIcon } from 'lucide-react';
-import type { AnnotationKind } from '@kalnote/shared/schema';
+import type { AnnotationKind } from '@pagenote/shared/schema';
 import {
   autoProjectName,
   localDay,
-  type Bridge,
   type CurrentProject,
   type Draft,
-  type HistoryEntry,
   type NoteProject,
-} from '@kalnote/shared/messages';
+} from '@pagenote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState, FilterChip, Kbd } from '@/components/common/primitives';
@@ -43,33 +41,24 @@ export type NotesTabProps = {
   drafts: Draft[];
   pageUrl: string;
   mode: boolean;
-  active: HistoryEntry | null;
-  blockedReason: string | null;
   now?: number;
   loadShot: ShotLoader;
   projects: NoteProject[];
   current: CurrentProject;
   /** The project shown; null when this site's project for today doesn't exist yet. */
   project: NoteProject | null;
-  /** Running Claude Code sessions, for a project's "Send notes to". */
-  bridges: Bridge[];
   onToggleMode: () => void;
   onFocus: (id: string) => void;
   onUpdate: (id: string, note: string) => void;
   onDelete: (ids: string[]) => void;
-  onSend: (ids: string[]) => void;
   /** Copies notes as signed Markdown; rejects if the clipboard write fails. */
   onCopy: (ids: string[]) => Promise<void> | void;
-  onDismissActive: () => void;
-  onRetry: (batchId: string) => void;
-  onOpenSettings: () => void;
   onSelectProject: (id: string) => void;
   /** `auto`: today's automatic project for the site. `moveIds`: notes to move into it. */
   onCreateProject: (site: string, name: string, opts?: { auto?: boolean; moveIds?: string[] }) => void;
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
   /** Fixtures only: start with these selected / this filter / this dialog open. */
   initialSelected?: string[];
   initialFilter?: Filter;
@@ -144,7 +133,6 @@ export function NotesTab(p: NotesTabProps) {
         site={p.current.site}
         suggestedName={p.current.suggestedName}
         today={today}
-        bridges={p.bridges}
         onSelect={p.onSelectProject}
         onCreate={() => setDialog({ kind: 'create', site: p.current.site, name: newName() })}
         onCreateToday={() => p.onCreateProject(p.current.site, p.current.suggestedName, { auto: true })}
@@ -156,7 +144,6 @@ export function NotesTab(p: NotesTabProps) {
           if (n) setDialog({ kind: 'delete', project: p.project, count: n });
           else p.onDeleteProject(p.project.id);
         }}
-        onSetTarget={(cwd, account) => p.project && p.onSetProjectTarget(p.project.id, cwd, account)}
       />
       <ProjectDialog
         state={dialog}
@@ -173,19 +160,9 @@ export function NotesTab(p: NotesTabProps) {
 
   const bar = (
     <SelectionBar
-      active={p.active}
       selectedCount={selected.size}
-      blockedReason={p.blockedReason}
-      now={p.now}
-      onSend={() => {
-        p.onSend([...selected]);
-        setPicked(new Set());
-      }}
       onCopy={() => p.onCopy([...selected])}
       onClear={() => setPicked(new Set())}
-      onDismiss={p.onDismissActive}
-      onRetry={p.onRetry}
-      onOpenSettings={p.onOpenSettings}
     />
   );
 
@@ -219,7 +196,6 @@ export function NotesTab(p: NotesTabProps) {
             </Button>
           )}
         </EmptyState>
-        {p.active && <div className='px-3 pb-3'>{bar}</div>}
       </div>
     );
   }

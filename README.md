@@ -1,4 +1,4 @@
-# KalNote
+# PageNote
 
 You annotate a live web page in a Chrome side panel, pick the notes you want, and click **Send to Claude Code**. The notes arrive in your **already running** Claude Code session, and Claude implements them in your repo.
 
@@ -20,23 +20,23 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
    npm install
    npm run build
    ```
-2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Pin KalNote; clicking it opens the side panel.
-3. **Connect a project.** Install the bridge from npm once, then in the repo you want Claude to edit, run `kalnote init`:
+2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Pin PageNote; clicking it opens the side panel.
+3. **Connect a project.** Install the bridge from npm once, then in the repo you want Claude to edit, run `pagenote init`:
    ```sh
-   npm install -g kalnote
-   kalnote init            # this project only
-   kalnote init --global   # or: every project of this Claude account
+   npm install -g pagenote
+   pagenote init            # this project only
+   pagenote init --global   # or: every project of this Claude account
    ```
-   (From a clone instead of npm: `node <path-to-kalnote>/packages/bridge/dist/cli.js init`.) Re-run `init` after upgrading Node: it records absolute paths, so Claude Code finds Node even when it starts without your shell's PATH.
+   (From a clone instead of npm: `node <path-to-pagenote>/packages/bridge/dist/cli.js init`.) Re-run `init` after upgrading Node: it records absolute paths, so Claude Code finds Node even when it starts without your shell's PATH.
 
    It merges these into the project, without overwriting anything else:
-   - `.mcp.json`: the `kalnote` MCP server
-   - `.claude/settings.json`: the fallback hook and permissions for the three `mcp__kalnote__*` tools
+   - `.mcp.json`: the `pagenote` MCP server
+   - `.claude/settings.json`: the fallback hook and permissions for the three `mcp__pagenote__*` tools
 
    It also prints your **bridge token**.
 4. **Start Claude Code with the channel** in that project:
    ```sh
-   claude --dangerously-load-development-channels server:kalnote
+   claude --dangerously-load-development-channels server:pagenote
    ```
    Accept the development-channel warning and the "New MCP server found" prompt on first run.
 5. **Pair.** In the panel, open **Settings**, paste the token, and click **Test connection**. The header dot turns mint and shows your project name.
@@ -54,7 +54,7 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
    Typing the start of an earlier note from the same project shows the rest in grey, like Excel's autocomplete; <kbd>Tab</kbd> accepts it. Without a suggestion, <kbd>Tab</kbd> moves to **Save**.
 3. Notes persist across reloads and SPA routes, grouped by page. Click a note in the panel to scroll to its target and flash it; the panel navigates to the page first if needed.
 4. Select notes (one page or several) and click **Send to Claude**. The bar then tracks the batch; **History** keeps every batch, with *Copy as Markdown* and *Send again*.
-5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small KalNote / Kalki Solutions signature. Copy works even when Claude Code isn't running.
+5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small PageNote signature. Copy works even when Claude Code isn't running.
 
 Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the default session in **Settings**.
 
@@ -72,13 +72,13 @@ Notes are filed into projects, shown one at a time with the picker at the top of
 
 | Symptom | Fix |
 |---|---|
-| Header says **Claude Code offline** | Claude Code isn't running in a project that has the `kalnote` server, or wasn't started with the channel flag. Run `/mcp` in Claude Code to check the server. |
+| Header says **Claude Code offline** | Claude Code isn't running in a project that has the `pagenote` server, or wasn't started with the channel flag. Run `/mcp` in Claude Code to check the server. |
 | Sent, but it stays **waiting for Claude** | The channel didn't register: the flag is missing, org policy blocks it, or it's a runtime issue. Type any prompt in Claude Code and the hook attaches the batch. If you're on the v2 MCP runtime, try `"env": { "MCP_PROTOCOL_NEGOTIATION": "legacy" }` in `.claude/settings.json`. |
 | **Token rejected** | Paste the output of `node packages/bridge/dist/cli.js token` (or `npm run token`) into Settings. |
 | Panel says it can't annotate the page | Chrome blocks extensions on `chrome://` pages, the Web Store and the PDF viewer. For `file://` pages, enable *Allow access to file URLs* on the extension card. |
-| Debug the bridge | `claude --debug --dangerously-load-development-channels server:kalnote`, then read `~/.claude/debug/<session-id>.txt`. The bridge logs only to stderr. |
+| Debug the bridge | `claude --debug --dangerously-load-development-channels server:pagenote`, then read `~/.claude/debug/<session-id>.txt`. The bridge logs only to stderr. |
 
-Batches, Markdown and screenshots are stored in `<project>/.kalnote/batches/` (git-ignored automatically).
+Batches, Markdown and screenshots are stored in `<project>/.pagenote/batches/` (git-ignored automatically).
 
 ## Development
 

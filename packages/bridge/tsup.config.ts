@@ -15,6 +15,6 @@ export default defineConfig({
   splitting: true,
   noExternal: [/.*/],
   // Bundled CJS deps call require(); give ESM output one.
-  // The shebang makes dist/cli.js the `kalnote` command (harmless in the other files).
+  // The shebang makes dist/cli.js the `pagenote` command (harmless in the other files).
   banner: { js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });

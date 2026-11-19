@@ -1,5 +1,5 @@
-import { ChevronDownIcon, EllipsisIcon, FolderIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
-import { folderName, isChosenSession, sessionLabel, type Bridge, type NoteProject } from '@kalnote/shared/messages';
+import { ChevronDownIcon, EllipsisIcon, FolderIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import type { NoteProject } from '@pagenote/shared/messages';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -10,25 +10,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
-
-/** A running session as a menu/radio value: its port, unique while it runs. */
-export const sessionKey = (b: Bridge) => `port:${b.port}`;
-
-/** The one running session a saved choice (folder + account) points at, if any. */
-export const chosenSession = (bridges: Bridge[], cwd: string | null, account: string | null | undefined) =>
-  bridges.find((b) => isChosenSession(b, cwd, account)) ?? null;
-
-/** "work" badge, so two sessions in the same folder can be told apart. */
-export function AccountBadge({ account }: { account?: string }) {
-  if (!account || account === 'default') return null;
-  return <span className='bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px] font-medium'>{account}</span>;
-}
 
 const newestFirst = (a: NoteProject, b: NoteProject) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
@@ -60,8 +43,8 @@ function ProjectItems({ groups, counts, today }: { groups: [string, NoteProject[
 
 /**
  * The Notes tab's project bar: which project is shown (and receives this
- * site's new notes), a switcher with "+ New project", and a ⋯ menu to rename,
- * pick its Claude Code session, or delete it.
+ * site's new notes), a switcher with "+ New project", and a ⋯ menu to rename, 
+ * or delete it.
  */
 export function ProjectPicker({
   projects,
@@ -70,13 +53,11 @@ export function ProjectPicker({
   site,
   suggestedName,
   today,
-  bridges,
   onSelect,
   onCreate,
   onCreateToday,
   onRename,
   onDelete,
-  onSetTarget,
 }: {
   projects: NoteProject[];
   /** Unsent notes per project id. */
@@ -89,22 +70,16 @@ export function ProjectPicker({
   suggestedName: string;
   /** Local YYYY-MM-DD. */
   today: string;
-  /** Running Claude Code sessions, for "Send notes to". */
-  bridges: Bridge[];
   onSelect: (id: string) => void;
   onCreate: () => void;
   /** Make today's automatic project for this site (it doesn't exist yet). */
   onCreateToday: () => void;
   onRename: () => void;
   onDelete: () => void;
-  onSetTarget: (cwd: string | null, account: string | null) => void;
 }) {
   const groups = projectGroups(projects, site, counts);
   const todayMissing = !!site && !projects.some((p) => p.auto && p.site === site && p.day === today);
   const label = value?.name ?? (site ? suggestedName : 'Choose a project');
-  const target = value?.targetCwd ?? null;
-  const targetAccount = value?.targetAccount ?? null;
-  const running = chosenSession(bridges, target, targetAccount);
 
   return (
     <div className='flex items-center gap-1'>
@@ -118,11 +93,6 @@ export function ProjectPicker({
             <span className='bg-mint-soft rounded px-1 text-[10px] font-medium'>today</span>
           )}
           {!value && site && <span className='text-muted-foreground text-[10px]'>new</span>}
-          {target && (
-            <span className='text-muted-foreground max-w-[30%] truncate font-mono text-[10px]' title={target}>
-              → {sessionLabel(target, targetAccount)}
-            </span>
-          )}
           <ChevronDownIcon className='text-muted-foreground' />
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='max-h-80 w-(--anchor-width) min-w-64'>
@@ -151,35 +121,6 @@ export function ProjectPicker({
           <DropdownMenuItem onClick={onRename}>
             <PencilIcon /> Rename…
           </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <SendIcon /> Send notes to
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className='w-64'>
-              <DropdownMenuRadioGroup
-                value={!target ? '' : running ? sessionKey(running) : 'missing'}
-                onValueChange={(v) => {
-                  if (v === 'missing') return;
-                  const b = bridges.find((x) => sessionKey(x) === v);
-                  onSetTarget(b?.cwd ?? null, b ? (b.account ?? 'default') : null);
-                }}
-              >
-                <DropdownMenuRadioItem value=''>Default session (Settings)</DropdownMenuRadioItem>
-                {bridges.map((b) => (
-                  <DropdownMenuRadioItem key={sessionKey(b)} value={sessionKey(b)} title={`${b.cwd} · port ${b.port}`}>
-                    <span className='min-w-0 flex-1 truncate font-mono text-xs'>{b.project}</span>
-                    <AccountBadge account={b.account} />
-                  </DropdownMenuRadioItem>
-                ))}
-                {target && !running && (
-                  <DropdownMenuRadioItem value='missing' title={target}>
-                    <span className={cn('min-w-0 flex-1 truncate font-mono text-xs')}>{sessionLabel(target, targetAccount)}</span>
-                    <span className='text-muted-foreground text-[10px]'>not running</span>
-                  </DropdownMenuRadioItem>
-                )}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant='destructive' onClick={onDelete}>
             <Trash2Icon /> Delete project…

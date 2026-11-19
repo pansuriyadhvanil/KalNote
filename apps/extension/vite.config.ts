@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 export const alias = {
   '@': resolve(__dirname, 'src'),
-  '@kalnote/shared': resolve(__dirname, '../../packages/shared/src'),
+  '@pagenote/shared': resolve(__dirname, '../../packages/shared/src'),
 };
 
 // Side panel + service worker in one build (same shape as the Nivrity extension).

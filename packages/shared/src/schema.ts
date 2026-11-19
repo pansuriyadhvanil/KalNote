@@ -53,7 +53,7 @@ export const Batch = z
     batchId: z.string().regex(/^[\w-]{8,64}$/), // filesystem-safe; dedupe key
     annotations: z.array(Annotation).min(1).max(100),
     submittedAt: z.string().max(40),
-    /** KalNote project name (bridge ≥ 0.2.0). */
+    /** PageNote project name (bridge ≥ 0.2.0). */
     project: z.string().max(200).optional(),
   })
   .strict();
@@ -79,7 +79,7 @@ export type BatchState = z.infer<typeof BatchState>;
 /** Shape of GET /health. */
 export type BridgeHealth = {
   ok: true;
-  name: 'kalnote';
+  name: 'pagenote';
   version: string;
   project: string;
   cwd: string;

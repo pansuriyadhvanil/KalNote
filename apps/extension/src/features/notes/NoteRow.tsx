@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PencilIcon, Trash2Icon } from 'lucide-react';
-import type { Draft } from '@kalnote/shared/messages';
+import type { Draft } from '@pagenote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';

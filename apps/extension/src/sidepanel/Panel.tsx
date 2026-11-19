@@ -1,19 +1,16 @@
-import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon } from 'lucide-react';
-import { sessionLabel, type Bridge, type HistoryEntry, type NoteProject, type PanelState, type Settings } from '@kalnote/shared/messages';
+import { LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon } from 'lucide-react';
+import type { NoteProject, PanelState, Settings } from '@pagenote/shared/messages';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { BridgeStatus, type BridgeState } from '@/components/common/BridgeStatus';
-import { KalkiMark } from '@/components/common/KalkiMark';
+import { LogoMark } from '@/components/common/LogoMark';
 import { ListSkeleton } from '@/components/common/ListSkeleton';
 import { Kbd } from '@/components/common/primitives';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
-import { HistoryTab } from '@/features/history/HistoryTab';
-import { SettingsTab, type TestResult } from '@/features/settings/SettingsTab';
+import { SettingsTab } from '@/features/settings/SettingsTab';
 import { cn } from '@/lib/utils';
 
-export type Tab = 'notes' | 'history' | 'settings';
+export type Tab = 'notes' | 'settings';
 
 export type PanelActions = {
   onTabChange: (tab: Tab) => void;
@@ -21,67 +18,28 @@ export type PanelActions = {
   onFocus: (id: string) => void;
   onUpdate: (id: string, note: string) => void;
   onDelete: (ids: string[]) => void;
-  onSend: (ids: string[]) => void;
   onCopyDrafts: (ids: string[]) => Promise<void> | void;
-  onDismissActive: () => void;
-  onRetry: (batchId: string) => void;
-  onCopy: (batchId: string) => void;
-  onResend: (batchId: string) => void;
-  onDeleteHistory: (batchIds: string[]) => void;
   onSaveSettings: (patch: Partial<Settings>) => void;
-  onRescan: () => void;
-  onTest: () => void;
   onOpenShortcuts: () => void;
   onSelectProject: (id: string) => void;
   onCreateProject: NotesTabProps['onCreateProject'];
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
 };
 
 export type PanelProps = {
   /** null while the first GET_STATE is in flight. */
   state: PanelState | null;
   tab: Tab;
-  /** Connection for the shown project (its own session, or the default). */
-  bridgeState: BridgeState;
-  /** Connection for the Settings default session. */
-  defaultBridgeState: BridgeState;
-  bridges: Bridge[];
   /** The project the Notes tab shows. */
   project: NoteProject | null;
-  /** The chosen session that isn't running (Send is blocked until it is). */
-  missing?: MissingSession | null;
-  target: Bridge | null;
-  scanning: boolean;
-  testing: boolean;
-  testResult: TestResult;
-  active: HistoryEntry | null;
   now?: number;
   loadShot: ShotLoader;
   actions: PanelActions;
   /** Dev fixtures only: preset Notes selection / filter. */
   notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter' | 'initialDialog'>;
 };
-
-const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = {
-  online: null,
-  scanning: 'Looking for Claude Code…',
-  offline: 'Claude Code isn’t running with KalNote. See Settings.',
-  no_token: 'Add your bridge token in Settings to send.',
-  bad_token: 'The bridge rejected your token. Check Settings.',
-  choose: 'Choose which Claude Code session receives notes.',
-};
-
-/** A chosen session that isn't running: a project's own one, or the Settings default. */
-export type MissingSession = { cwd: string; account: string | null; from: 'project' | 'settings' };
-
-function blockedReason(state: BridgeState, missing: MissingSession | null | undefined): string | null {
-  if (state !== 'session_offline') return BLOCKED[state];
-  const where = missing ? sessionLabel(missing.cwd, missing.account) : 'the chosen session';
-  return `Claude Code isn’t running in ${where}. Start it there, or ${missing?.from === 'project' ? 'change where this project sends (⋯)' : 'pick another session in Settings'}.`;
-}
 
 /**
  * The whole side panel as a pure view: state in, callbacks out. App.tsx feeds
@@ -100,15 +58,10 @@ export function Panel(p: PanelProps) {
         <div className='flex items-center justify-between gap-2'>
           <div className='flex min-w-0 items-center gap-2'>
             <span data-logo-target className='flex size-5 shrink-0'>
-              <KalkiMark className='size-5' />
+              <LogoMark className='size-5' />
             </span>
-            <h1 className='truncate text-sm font-semibold tracking-tight'>KalNote</h1>
+            <h1 className='truncate text-sm font-semibold tracking-tight'>PageNote</h1>
           </div>
-          {state ? (
-            <BridgeStatus state={p.bridgeState} bridge={p.target} onClick={() => a.onTabChange('settings')} />
-          ) : (
-            <Skeleton className='h-4 w-24' />
-          )}
         </div>
 
         {supported ? (
@@ -157,9 +110,6 @@ export function Panel(p: PanelProps) {
               <span className='bg-foreground/10 rounded px-1 text-[10px] tabular-nums'>{state.drafts.length}</span>
             )}
           </TabsTrigger>
-          <TabsTrigger value='history'>
-            <HistoryIcon /> History
-          </TabsTrigger>
           <TabsTrigger value='settings'>
             <SettingsIcon /> Settings
           </TabsTrigger>
@@ -176,70 +126,34 @@ export function Panel(p: PanelProps) {
                 drafts={state.drafts}
                 pageUrl={state.page.url}
                 mode={mode}
-                active={p.active}
-                blockedReason={blockedReason(p.bridgeState, p.missing)}
                 now={p.now}
                 loadShot={p.loadShot}
                 onToggleMode={a.onToggleMode}
                 onFocus={a.onFocus}
                 onUpdate={a.onUpdate}
                 onDelete={a.onDelete}
-                onSend={a.onSend}
                 onCopy={a.onCopyDrafts}
-                onDismissActive={a.onDismissActive}
-                onRetry={a.onRetry}
-                onOpenSettings={() => a.onTabChange('settings')}
                 projects={state.projects}
                 current={state.current}
                 project={p.project}
-                bridges={p.bridges}
                 onSelectProject={a.onSelectProject}
                 onCreateProject={a.onCreateProject}
                 onRenameProject={a.onRenameProject}
                 onDeleteProject={a.onDeleteProject}
                 onMoveDrafts={a.onMoveDrafts}
-                onSetProjectTarget={a.onSetProjectTarget}
                 {...p.notesInit}
-              />
-            </TabsContent>
-            <TabsContent value='history' className='h-full'>
-              <HistoryTab
-                history={state.history}
-                now={p.now}
-                onCopy={a.onCopy}
-                onResend={a.onResend}
-                onDelete={a.onDeleteHistory}
               />
             </TabsContent>
             <TabsContent value='settings' className='h-full overflow-y-auto'>
               <SettingsTab
                 settings={state.settings}
-                bridges={p.bridges}
-                bridgeState={p.defaultBridgeState}
-                scanning={p.scanning}
-                testing={p.testing}
-                testResult={p.testResult}
                 onSave={a.onSaveSettings}
-                onRescan={a.onRescan}
-                onTest={a.onTest}
                 onOpenShortcuts={a.onOpenShortcuts}
               />
             </TabsContent>
           </>
         )}
       </main>
-
-      <footer className='text-muted-foreground border-t px-3 py-2 text-center text-[11px]'>
-        Powered by{' '}
-        <a
-          href='https://www.kalkisolutions.com/?utm_source=kalnote&utm_medium=extension&utm_campaign=powered_by'
-          target='_blank'
-          rel='noreferrer'
-          className='hover:text-foreground underline underline-offset-2'
-        >
-          Kalki Solutions
-        </a>
-      </footer>
     </Tabs>
   );
 }

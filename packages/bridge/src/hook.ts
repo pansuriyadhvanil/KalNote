@@ -30,7 +30,7 @@ try {
       inline.length <= INLINE_LIMIT
         ? inline
         : [
-            `KalNote: the user sent ${claimed.length} annotation batch${claimed.length > 1 ? 'es' : ''} from the browser. They are too long to inline.`,
+            `PageNote: the user sent ${claimed.length} annotation batch${claimed.length > 1 ? 'es' : ''} from the browser. They are too long to inline.`,
             'Read each file in full before acting:',
             ...claimed.map((c) => `- batch ${c.id}: ${store.contentPath(c.id).replaceAll('\\', '/')}`),
           ].join('\n');
@@ -39,6 +39,6 @@ try {
     );
   }
 } catch (err) {
-  console.error('[kalnote hook]', err);
+  console.error('[pagenote hook]', err);
 }
 process.exit(0);

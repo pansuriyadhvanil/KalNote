@@ -1,10 +1,10 @@
 {
-  "name": "kalnote",
+  "name": "pagenote",
   "version": "0.2.1",
-  "description": "KalNote bridge: delivers the UI notes you write on web pages (with the KalNote Chrome extension) into your running Claude Code session.",
+  "description": "PageNote bridge: delivers the UI notes you write on web pages (with the PageNote Chrome extension) into your running Claude Code session.",
   "type": "module",
   "license": "MIT",
-  "author": "Kalki Solutions (https://www.kalkisolutions.com)",
+  "author": "PageNote",
   "homepage": "https://github.com/pansuriyadhvanil/KalNote#readme",
   "repository": {
     "type": "git",
@@ -13,7 +13,7 @@
   },
   "keywords": ["claude", "claude-code", "mcp", "chrome-extension", "annotations", "ui-feedback"],
   "bin": {
-    "kalnote": "dist/cli.js"
+    "pagenote": "dist/cli.js"
   },
   "files": [
     "dist",

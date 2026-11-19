@@ -1,6 +1,6 @@
-import { DEFAULT_PORT, PORT_RANGE } from '@kalnote/shared/constants';
-import type { Batch, BatchState, BridgeHealth } from '@kalnote/shared/schema';
-import { isChosenSession, sessionLabel, type Bridge, type DiscoverResult, type Settings } from '@kalnote/shared/messages';
+import { DEFAULT_PORT, PORT_RANGE } from '@pagenote/shared/constants';
+import type { Batch, BatchState, BridgeHealth } from '@pagenote/shared/schema';
+import { isChosenSession, sessionLabel, type Bridge, type DiscoverResult, type Settings } from '@pagenote/shared/messages';
 import { PanelError } from './state';
 
 /** Client for the localhost bridge. Runs in the service worker, whose
@@ -18,7 +18,7 @@ async function health(port: number, token: string): Promise<Bridge | 'unauthoriz
     if (res.status === 401) return 'unauthorized';
     if (!res.ok) return null;
     const h = (await res.json()) as BridgeHealth;
-    if (h.name !== 'kalnote') return null;
+    if (h.name !== 'pagenote') return null;
     const { ok: _ok, name: _name, ...bridge } = h;
     return bridge;
   } catch {
@@ -55,14 +55,14 @@ export async function resolveTarget(settings: Settings, project?: { cwd: string 
   if (!settings.token) throw new PanelError('Add your bridge token in Settings first.', 'bad_token');
   const { bridges, unauthorized } = await discover(settings.token);
   if (bridges.length === 0 && unauthorized) {
-    throw new PanelError('The bridge rejected your token. Paste the one from `kalnote init`.', 'bad_token');
+    throw new PanelError('The bridge rejected your token. Paste the one from `pagenote init`.', 'bad_token');
   }
   if (project?.cwd) {
     const own = bridges.find((b) => isChosenSession(b, project.cwd, project.account));
     if (!own) throw new PanelError(`Claude Code isn’t running in ${sessionLabel(project.cwd, project.account)}.`, 'bridge_offline');
     return own;
   }
-  if (bridges.length === 0) throw new PanelError('Claude Code isn’t running with the KalNote channel.', 'bridge_offline');
+  if (bridges.length === 0) throw new PanelError('Claude Code isn’t running with the PageNote channel.', 'bridge_offline');
   if (settings.targetCwd) {
     const chosen = bridges.find((b) => isChosenSession(b, settings.targetCwd, settings.targetAccount));
     if (!chosen) {

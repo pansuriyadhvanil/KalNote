@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { KALKI_PARTS, KALKI_PATH, KALKI_VIEWBOX } from '@/lib/kalki-logo';
+import { LOGO_PARTS, LOGO_PATH, LOGO_VIEWBOX } from '@/lib/logo-mark';
 import { cn } from '@/lib/utils';
 import { isSplashRunning, SPLASH_DONE_EVENT, SPLASH_RELEASE_EVENT } from './runtime';
 import './splash.css';
@@ -23,7 +23,7 @@ const MAX_WAIT_AT = 8000;
 /** The sheen is masked to the mark itself, so it never brightens the empty
  *  space around or between the petals (visible on the dark background). */
 const MARK_MASK = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${KALKI_VIEWBOX}"><path fill-rule="evenodd" d="${KALKI_PATH}"/></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_VIEWBOX}"><path fill-rule="evenodd" d="${LOGO_PATH}"/></svg>`,
 )}")`;
 
 export function Splash({ preview = false }: { preview?: boolean }) {
@@ -39,18 +39,18 @@ export function Splash({ preview = false }: { preview?: boolean }) {
       <div className='splash__bg' />
       <div className='splash__stage'>
         <div className='splash__logo'>
-          <svg className='splash__fill' viewBox={KALKI_VIEWBOX}>
-            <path d={KALKI_PATH} fill='currentColor' fillRule='evenodd' />
+          <svg className='splash__fill' viewBox={LOGO_VIEWBOX}>
+            <path d={LOGO_PATH} fill='currentColor' fillRule='evenodd' />
           </svg>
           <div className='splash__sheen' style={{ maskImage: MARK_MASK, WebkitMaskImage: MARK_MASK }} />
-          <svg className='splash__lines' viewBox={KALKI_VIEWBOX}>
+          <svg className='splash__lines' viewBox={LOGO_VIEWBOX}>
             <defs>
               <linearGradient id='kn-stroke' x1='0' y1='0' x2='1' y2='1'>
                 <stop offset='0' stopColor='var(--coral)' />
                 <stop offset='1' stopColor='var(--gold)' />
               </linearGradient>
             </defs>
-            {KALKI_PARTS.map((d, i) => (
+            {LOGO_PARTS.map((d, i) => (
               <path
                 key={i}
                 d={d}

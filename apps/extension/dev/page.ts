@@ -4,7 +4,7 @@
  * (open /dev/page.html) without loading the extension. Anything that reaches
  * the page while annotating is written to the log box: it should stay quiet.
  */
-import { localDay, siteOf, type ContentRequest, type Draft, type NoteProject } from '@kalnote/shared/messages';
+import { localDay, siteOf, type ContentRequest, type Draft, type NoteProject } from '@pagenote/shared/messages';
 
 const logBox = document.getElementById('log')!;
 const log = (msg: string) => {

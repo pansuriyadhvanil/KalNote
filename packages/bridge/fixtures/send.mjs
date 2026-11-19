@@ -7,8 +7,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const port = Number(process.argv[2] ?? 8790);
-const token = readFileSync(join(process.env.KALNOTE_HOME || join(homedir(), '.kalnote'), 'token'), 'utf8').trim();
-const headers = { Authorization: `Bearer ${token}`, Origin: 'chrome-extension://kalnote-dev' };
+const token = readFileSync(join(process.env.PAGENOTE_HOME || join(homedir(), '.pagenote'), 'token'), 'utf8').trim();
+const headers = { Authorization: `Bearer ${token}`, Origin: 'chrome-extension://pagenote-dev' };
 const batch = JSON.parse(readFileSync(new URL('./batch.json', import.meta.url), 'utf8'));
 batch.batchId = `batch_dev_${Date.now()}`;
 batch.submittedAt = new Date().toISOString();

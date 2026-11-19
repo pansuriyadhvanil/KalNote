@@ -1,9 +1,9 @@
 {
-  "name": "kalnote-repo",
+  "name": "pagenote-repo",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "KalNote: annotate any web page in a Chrome side panel and push approved notes into a running Claude Code session.",
+  "description": "PageNote: annotate any web page in a Chrome side panel and push approved notes into a running Claude Code session.",
   "scripts": {
     "build": "npm run build:bridge && npm run build:ext",
     "build:bridge": "tsup --config packages/bridge/tsup.config.ts",

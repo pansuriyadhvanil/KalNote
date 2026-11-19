@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { toMarkdown, type Batch, type BatchState, type BatchStatus } from '@kalnote/shared';
+import { toMarkdown, type Batch, type BatchState, type BatchStatus } from '@pagenote/shared';
 
 /**
- * On-disk batch store under `<project>/.kalnote/batches/<batchId>/`:
+ * On-disk batch store under `<project>/.pagenote/batches/<batchId>/`:
  *   batch.json   validated batch, screenshots stripped
  *   content.md   what Claude receives
  *   ann_NN.jpg   screenshot crops (absolute paths are in content.md)
@@ -32,7 +32,7 @@ export class Store {
   readonly batches: string;
 
   constructor(project: string) {
-    this.root = join(project, '.kalnote');
+    this.root = join(project, '.pagenote');
     this.batches = join(this.root, 'batches');
   }
 
@@ -140,7 +140,7 @@ export class Store {
 
 /** Per-install shared secret: the extension sends it as a Bearer token. */
 export function ensureToken(): string {
-  const dir = process.env.KALNOTE_HOME || join(homedir(), '.kalnote');
+  const dir = process.env.PAGENOTE_HOME || join(homedir(), '.pagenote');
   const file = join(dir, 'token');
   try {
     const t = readFileSync(file, 'utf8').trim();

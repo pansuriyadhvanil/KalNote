@@ -1,4 +1,4 @@
-import type { ErrorKind, PanelRequest, PanelResponse } from '@kalnote/shared/messages';
+import type { ErrorKind, PanelRequest, PanelResponse } from '@pagenote/shared/messages';
 
 /** Carries the worker's error `kind` across the message boundary so the panel
  *  can render the right recovery UI instead of a bare string. */

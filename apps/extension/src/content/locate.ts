@@ -74,7 +74,7 @@ export function selectorFor(el: Element): string {
 
 const ANCHOR_ATTRS = ['data-testid', 'data-test', 'data-cy', 'data-qa', 'name', 'for', 'href', 'aria-label', 'alt', 'placeholder', 'title', 'type', 'role'];
 const NOISE_ATTR =
-  /^(data-ved|jsaction|jsname|jscontroller|jsmodel|jsdata|jslog|jsshadow|ping|nonce|data-reactid|data-react-checksum|data-reactroot|data-kalnote-pick|data-v-[0-9a-f]{6,}|aria-(owns|controls|describedby|labelledby|activedescendant))$/;
+  /^(data-ved|jsaction|jsname|jscontroller|jsmodel|jsdata|jslog|jsshadow|ping|nonce|data-reactid|data-react-checksum|data-reactroot|data-pagenote-pick|data-v-[0-9a-f]{6,}|aria-(owns|controls|describedby|labelledby|activedescendant))$/;
 
 function openTagOf(el: Element): string {
   let s = `<${el.tagName.toLowerCase()}`;

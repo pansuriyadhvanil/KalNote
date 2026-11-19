@@ -1,5 +1,5 @@
-/* In-page KalNote UI. Lives in a closed shadow root, so page CSS can't reach
-   it and it can't leak out. Kalki palette; system font (loading the extension's
+/* In-page PageNote UI. Lives in a closed shadow root, so page CSS can't reach
+   it and it can't leak out. Brand palette; system font (loading the extension's
    fonts into pages would expose web_accessible_resources). */
 /* Font and colour live on .layer, not :host: the host carries an inline
    all:initial !important, which beats :host rules and would reset the font to

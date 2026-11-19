@@ -14,7 +14,7 @@ import {
   type PanelResponse,
   type SourceHintResponse,
   type ToContent,
-} from '@kalnote/shared/messages';
+} from '@pagenote/shared/messages';
 import { Overlay } from './overlay';
 
 /**
@@ -22,10 +22,10 @@ import { Overlay } from './overlay';
  * mode is switched on: one message listener and one storage listener.
  *
  * Reloading the extension orphans the old copy (its chrome.runtime is dead).
- * Each new copy fires `kalnote:teardown` first; a DOM event crosses the
+ * Each new copy fires `pagenote:teardown` first; a DOM event crosses the
  * isolated-world boundary, unlike a window flag, so the old one removes itself.
  */
-const TEARDOWN = 'kalnote:teardown';
+const TEARDOWN = 'pagenote:teardown';
 document.dispatchEvent(new CustomEvent(TEARDOWN));
 
 const alive = () => !!chrome.runtime?.id;
@@ -48,11 +48,11 @@ const overlay = new Overlay({
   capture: async (rect) =>
     (await ask<CaptureResponse>({ type: 'CAPTURE', rect, viewport: { w: innerWidth, h: innerHeight } })).shotId,
   sourceHint: async (target) => {
-    target.setAttribute('data-kalnote-pick', '');
+    target.setAttribute('data-pagenote-pick', '');
     try {
       return (await ask<SourceHintResponse>({ type: 'SOURCE_HINT' })).source;
     } finally {
-      target.removeAttribute('data-kalnote-pick');
+      target.removeAttribute('data-pagenote-pick');
     }
   },
   save: (draft, shotId) => ask<Draft>({ type: 'ANNOTATION_CREATED', draft, shotId }),

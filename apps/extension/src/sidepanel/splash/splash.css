@@ -1,6 +1,6 @@
 /*
- * KalNote splash, ported from splash-kit (src/app/splash.css). Changes:
- * - Kalki mark only (no wordmark inside the SVG); "KalNote" is set in Sora below it.
+ * PageNote splash, ported from splash-kit (src/app/splash.css). Changes:
+ * - Logo mark only (no wordmark inside the SVG); "PageNote" is set in Sora below it.
  * - Shorter timeline for a side panel (see Splash.tsx).
  * - Fixed: the kit's `@keyframes splash-fallback-in` was missing its closing brace.
  * - Fixed: the kit's reduced-motion rule hit every element on the page; it is scoped to .splash here.

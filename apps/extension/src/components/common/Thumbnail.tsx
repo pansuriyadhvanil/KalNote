@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CropIcon, TextCursorIcon, MousePointerClickIcon } from 'lucide-react';
-import type { AnnotationKind } from '@kalnote/shared/schema';
+import type { AnnotationKind } from '@pagenote/shared/schema';
 import { cn } from '@/lib/utils';
 
 export type ShotLoader = (id: string) => Promise<string | null>;

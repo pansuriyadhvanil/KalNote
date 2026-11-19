@@ -15,8 +15,8 @@
     // One package.json at the root (E: is exFAT: no symlinks, so no npm
     // workspaces). Shared code is imported by alias instead of by package.
     "paths": {
-      "@kalnote/shared": ["./packages/shared/src/index.ts"],
-      "@kalnote/shared/*": ["./packages/shared/src/*"]
+      "@pagenote/shared": ["./packages/shared/src/index.ts"],
+      "@pagenote/shared/*": ["./packages/shared/src/*"]
     }
   }
 }

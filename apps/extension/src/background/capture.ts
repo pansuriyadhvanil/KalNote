@@ -1,4 +1,4 @@
-import type { Rect } from '@kalnote/shared/schema';
+import type { Rect } from '@pagenote/shared/schema';
 
 /** Chrome allows about two captureVisibleTab calls per second per window. */
 const MIN_GAP_MS = 550;

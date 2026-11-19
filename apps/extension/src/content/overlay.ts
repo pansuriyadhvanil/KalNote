@@ -1,5 +1,5 @@
-import { completion, pageKey, type Draft, type DraftInput } from '@kalnote/shared/messages';
-import type { AnnotationKind, Rect, SourceHint } from '@kalnote/shared/schema';
+import { completion, pageKey, type Draft, type DraftInput } from '@pagenote/shared/messages';
+import type { AnnotationKind, Rect, SourceHint } from '@pagenote/shared/schema';
 import css from './overlay.css?inline';
 import { describeElement, describeSelection, findRange, resetTextIndex, resolveElement } from './locate';
 
@@ -76,7 +76,7 @@ export class Overlay {
 
   private mount() {
     if (this.host?.isConnected) return;
-    this.host = document.createElement('kalnote-root');
+    this.host = document.createElement('pagenote-root');
     this.host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;pointer-events:none !important;z-index:2147483647 !important;';
     const root = this.host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
@@ -128,7 +128,7 @@ export class Overlay {
         this.hoverBox.hidden = this.tag.hidden = this.regionBox.hidden = this.pickedBox.hidden = this.pill.hidden = true;
         this.pins.replaceChildren();
       }
-      CSS.highlights?.delete('kalnote');
+      CSS.highlights?.delete('pagenote');
     }
   }
 
@@ -439,11 +439,11 @@ export class Overlay {
     if (!CSS.highlights) return;
     if (!this.sheet) {
       this.sheet = new CSSStyleSheet();
-      this.sheet.replaceSync('::highlight(kalnote){background-color:rgb(158 255 191 / .55);color:inherit}');
+      this.sheet.replaceSync('::highlight(pagenote){background-color:rgb(158 255 191 / .55);color:inherit}');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.sheet];
     }
     const ranges = this.drafts.filter((d) => d.kind === 'text').map((d) => this.rectOf(d) && this.live.get(d.id));
-    CSS.highlights.set('kalnote', new Highlight(...ranges.filter((r): r is Range => r instanceof Range)));
+    CSS.highlights.set('pagenote', new Highlight(...ranges.filter((r): r is Range => r instanceof Range)));
   }
 
   /** Whether a draft's target can be found on the page right now. */
@@ -585,7 +585,7 @@ export class Overlay {
       const input = await this.hints(p, rect);
       this.openComposer(p, rect, input, shotId, carry);
     } catch (err) {
-      console.warn('[kalnote] pick failed', err);
+      console.warn('[pagenote] pick failed', err);
       this.host?.style.removeProperty('visibility');
       this.closeComposer();
     } finally {
@@ -630,7 +630,7 @@ export class Overlay {
     this.closeComposer();
     const box = el('div', 'composer');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Add a KalNote');
+    box.setAttribute('aria-label', 'Add a PageNote');
 
     const head = el('div', 'head');
     const chip = el('span', `chip ${p.kind}`);

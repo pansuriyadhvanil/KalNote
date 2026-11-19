@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { basename } from 'node:path';
-import { Batch, DEFAULT_PORT, PORT_RANGE, type BatchState, type BridgeHealth } from '@kalnote/shared';
+import { Batch, DEFAULT_PORT, PORT_RANGE, type BatchState, type BridgeHealth } from '@pagenote/shared';
 import { ackFooter, type Store } from './store';
 
 export const MAX_BODY = 8 * 1024 * 1024;
@@ -73,7 +73,7 @@ export function handler(opts: Options, port: () => number) {
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: BridgeHealth = {
           ok: true,
-          name: 'kalnote',
+          name: 'pagenote',
           version: opts.version,
           project: basename(opts.project),
           cwd: opts.project.replaceAll('\\', '/'),
@@ -123,7 +123,7 @@ export function handler(opts: Options, port: () => number) {
 
       return json(res, req.method === 'OPTIONS' ? 405 : 404, { error: 'not found' });
     } catch (err) {
-      console.error('[kalnote] request failed:', err);
+      console.error('[pagenote] request failed:', err);
       if (!res.headersSent) json(res, 500, { error: 'internal error' });
     }
   };

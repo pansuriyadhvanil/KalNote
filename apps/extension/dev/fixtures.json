@@ -357,7 +357,7 @@
     {
       "id": "ann_fx015",
       "kind": "element",
-      "pageUrl": "https://docs.kalki.dev/getting-started",
+      "pageUrl": "https://docs.example.dev/getting-started",
       "pageTitle": "Getting started",
       "note": "Make the code samples wrap on mobile.",
       "rect": {
@@ -381,8 +381,8 @@
   "history": [
     {
       "batchId": "kn_fixture_sending",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -447,8 +447,8 @@
     },
     {
       "batchId": "kn_fixture_accepted",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -509,8 +509,8 @@
     },
     {
       "batchId": "kn_fixture_injected",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -549,8 +549,8 @@
     },
     {
       "batchId": "kn_fixture_received",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -639,8 +639,8 @@
     },
     {
       "batchId": "kn_fixture_done",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -726,8 +726,8 @@
     },
     {
       "batchId": "kn_fixture_failed",
-      "cwd": "E:/work/kalki-travel-web",
-      "project": "kalki-travel-web",
+      "cwd": "E:/work/demo-travel-web",
+      "project": "demo-travel-web",
       "port": 8790,
       "annotations": [
         {
@@ -770,16 +770,16 @@
   "bridges": [
     {
       "version": "0.1.0",
-      "project": "kalki-travel-web",
-      "cwd": "E:/work/kalki-travel-web",
+      "project": "demo-travel-web",
+      "cwd": "E:/work/demo-travel-web",
       "port": 8790,
       "channelConfirmed": true,
       "account": "work"
     },
     {
       "version": "0.1.0",
-      "project": "kalnote",
-      "cwd": "E:/personal-backup/personal/kalnote",
+      "project": "pagenote",
+      "cwd": "E:/personal-backup/personal/pagenote",
       "port": 8791,
       "channelConfirmed": false,
       "account": "personal"
@@ -795,7 +795,7 @@
   ],
   "settings": {
     "token": "dev-token",
-    "targetCwd": "E:/work/kalki-travel-web",
+    "targetCwd": "E:/work/demo-travel-web",
     "screenshots": true,
     "theme": "system"
   },
@@ -827,7 +827,7 @@
       "name": "Hero redesign",
       "day": "2026-10-30",
       "auto": false,
-      "targetCwd": "E:/work/kalki-travel-web",
+      "targetCwd": "E:/work/demo-travel-web",
       "createdAt": "2026-10-30T11:10:30.000Z"
     },
     {
@@ -841,8 +841,8 @@
     },
     {
       "id": "prj_fx_docs",
-      "site": "docs.kalki.dev",
-      "name": "docs.kalki.dev · 28 Oct 2026",
+      "site": "docs.example.dev",
+      "name": "docs.example.dev · 28 Oct 2026",
       "day": "2026-10-28",
       "auto": true,
       "targetCwd": null,
@@ -858,7 +858,7 @@
     {
       "version": "0.2.1",
       "project": "bridge",
-      "cwd": "/home/dev/kalki/helper/kalnote/packages/bridge",
+      "cwd": "/home/dev/demo/helper/pagenote/packages/bridge",
       "port": 8791,
       "channelConfirmed": true,
       "account": "personal"
@@ -866,7 +866,7 @@
     {
       "version": "0.2.1",
       "project": "bridge",
-      "cwd": "/home/dev/kalki/helper/kalnote/packages/bridge",
+      "cwd": "/home/dev/demo/helper/pagenote/packages/bridge",
       "port": 8792,
       "channelConfirmed": false,
       "account": "work"

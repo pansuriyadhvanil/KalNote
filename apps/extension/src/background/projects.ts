@@ -5,10 +5,10 @@ import {
   siteOf,
   type CurrentProject,
   type NoteProject,
-} from '@kalnote/shared/messages';
+} from '@pagenote/shared/messages';
 import { getCurrentMap, getDrafts, getProjects, mutate, setCurrentMap, setDrafts, setProjects } from './state';
 
-/** KalNote projects: one automatic project per site per day, plus any the
+/** PageNote projects: one automatic project per site per day, plus any the
  *  user creates. Functions marked "inside mutate" must run in a `mutate()`
  *  callback (the chain isn't re-entrant). */
 

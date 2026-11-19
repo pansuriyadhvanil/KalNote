@@ -1,8 +1,8 @@
-import type { ThemePref } from '@kalnote/shared/messages';
+import type { ThemePref } from '@pagenote/shared/messages';
 
 // Settings live in chrome.storage (async). localStorage mirrors the theme so
 // the first paint (and the splash) already uses the right colours.
-const KEY = 'kalnote.theme';
+const KEY = 'pagenote.theme';
 const media = () => matchMedia('(prefers-color-scheme: dark)');
 let current: ThemePref = 'system';
 

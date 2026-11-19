@@ -15,10 +15,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/batch.json', import.meta.url)), 'utf8'));
 
-const project = mkdtempSync(join(tmpdir(), 'kalnote-proj-'));
-const home = mkdtempSync(join(tmpdir(), 'kalnote-home-'));
+const project = mkdtempSync(join(tmpdir(), 'pagenote-proj-'));
+const home = mkdtempSync(join(tmpdir(), 'pagenote-home-'));
 // A second Claude account, like `claude-work` (CLAUDE_CONFIG_DIR=~/.claude-work).
-const env = { ...process.env, CLAUDE_PROJECT_DIR: project, KALNOTE_HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude-work') };
+const env = { ...process.env, CLAUDE_PROJECT_DIR: project, PAGENOTE_HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude-work') };
 
 let client, port, token;
 const notifications = [];
@@ -109,7 +109,7 @@ test('a missing Origin passes (token is the gate)', async () => {
 test('health reports the project', async () => {
   const { status, json } = await http('GET', '/health');
   assert.equal(status, 200);
-  assert.equal(json.name, 'kalnote');
+  assert.equal(json.name, 'pagenote');
   assert.equal(json.port, port);
   assert.equal(json.cwd, project.replaceAll('\\', '/'));
   assert.equal(json.channelConfirmed, false);
@@ -134,14 +134,14 @@ test('accepts a batch, stores it and pushes one channel event', async () => {
   const n = notifications[0];
   assert.equal(n.meta.batch_id, fixture.batchId);
   assert.equal(n.meta.count, '2');
-  assert.match(n.content, /# KalNote batch batch_fixture_0001/);
+  assert.match(n.content, /# PageNote batch batch_fixture_0001/);
   assert.match(n.content, /Increase the heading size/);
   assert.match(n.content, /acknowledge_annotation_batch/);
 
-  const dir = join(project, '.kalnote', 'batches', fixture.batchId);
+  const dir = join(project, '.pagenote', 'batches', fixture.batchId);
   assert.ok(existsSync(join(dir, 'ann_01.jpg')));
   assert.match(n.content, /ann_01\.jpg/);
-  assert.equal(readFileSync(join(project, '.kalnote', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(readFileSync(join(project, '.pagenote', '.gitignore'), 'utf8'), '*\n');
   assert.ok(!readFileSync(join(dir, 'batch.json'), 'utf8').includes('base64'));
 });
 
@@ -195,11 +195,11 @@ test('hook sends a file path when the batch is too long to inline', async () => 
   assert.match(ctx, /batch_fixture_0003\/content\.md/);
 });
 
-test('a batch can name its KalNote project, and Claude sees it', async () => {
+test('a batch can name its PageNote project, and Claude sees it', async () => {
   assert.match((await http('GET', '/health')).json.version, /^0\.([2-9]|\d\d)\./); // the extension sends `project` from 0.2.0 on
   const named = { ...fixture, batchId: 'batch_fixture_0004', project: 'Homepage redesign' };
   assert.equal((await post(named)).status, 202);
-  const md = readFileSync(join(project, '.kalnote', 'batches', named.batchId, 'content.md'), 'utf8');
+  const md = readFileSync(join(project, '.pagenote', 'batches', named.batchId, 'content.md'), 'utf8');
   assert.match(md, /Project: `Homepage redesign`/);
 });
 
@@ -209,13 +209,13 @@ const ourHooks = (settings) => settings.hooks.UserPromptSubmit.flatMap((g) => g.
 
 test('the published package and the running bridge report the same version', async () => {
   const pkg = readJson(fileURLToPath(new URL('../package.json', import.meta.url)));
-  assert.equal(pkg.name, 'kalnote');
+  assert.equal(pkg.name, 'pagenote');
   assert.equal((await http('GET', '/health')).json.version, pkg.version);
   assert.equal(execFileSync(process.execPath, [cli, '--version'], { env }).toString().trim(), pkg.version);
 });
 
 test('init sets up a project with absolute paths, upgrades old entries, and is idempotent', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kalnote-init-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pagenote-init-'));
   // A 0.1 setup: bare `node` + hook.js, next to the user's own hook.
   mkdirSync(join(dir, '.claude'));
   writeFileSync(
@@ -223,7 +223,7 @@ test('init sets up a project with absolute paths, upgrades old entries, and is i
     JSON.stringify({
       hooks: {
         UserPromptSubmit: [
-          { hooks: [{ type: 'command', command: 'node "/old/kalnote/packages/bridge/dist/hook.js"', timeout: 10 }] },
+          { hooks: [{ type: 'command', command: 'node "/old/pagenote/packages/bridge/dist/hook.js"', timeout: 10 }] },
           { hooks: [{ type: 'command', command: 'echo mine' }] },
         ],
       },
@@ -233,7 +233,7 @@ test('init sets up a project with absolute paths, upgrades old entries, and is i
     const r = spawnSync(process.execPath, [cli, 'init'], { cwd: dir, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   }
-  const server = readJson(join(dir, '.mcp.json')).mcpServers.kalnote;
+  const server = readJson(join(dir, '.mcp.json')).mcpServers.pagenote;
   assert.equal(server.command, process.execPath, 'absolute node, not a bare "node" that needs PATH');
   assert.deepEqual(server.args, [cli.replaceAll('\\', '/'), 'serve']);
   const settings = readJson(join(dir, '.claude', 'settings.json'));
@@ -241,11 +241,11 @@ test('init sets up a project with absolute paths, upgrades old entries, and is i
   assert.equal(hooks.length, 2, 'the old entry is replaced, not duplicated');
   assert.ok(hooks.includes('echo mine'));
   assert.ok(hooks.some((h) => h.startsWith(`"${process.execPath}"`) && h.endsWith('cli.js" hook')));
-  assert.ok(settings.permissions.allow.includes('mcp__kalnote__acknowledge_annotation_batch'));
+  assert.ok(settings.permissions.allow.includes('mcp__pagenote__acknowledge_annotation_batch'));
 });
 
-test('kalnote serve and kalnote hook run the bridge from the single command', async () => {
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'serve'], env: { ...env, KALNOTE_HOME: mkdtempSync(join(tmpdir(), 'kalnote-h2-')) }, stderr: 'pipe' });
+test('pagenote serve and pagenote hook run the bridge from the single command', async () => {
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'serve'], env: { ...env, PAGENOTE_HOME: mkdtempSync(join(tmpdir(), 'pagenote-h2-')) }, stderr: 'pipe' });
   const c = new Client({ name: 'test', version: '1.0.0' });
   await c.connect(transport);
   const { tools } = await c.listTools();
@@ -256,16 +256,16 @@ test('kalnote serve and kalnote hook run the bridge from the single command', as
 });
 
 test('init --global writes the account settings', () => {
-  const configDir = mkdtempSync(join(tmpdir(), 'kalnote-cfg-'));
+  const configDir = mkdtempSync(join(tmpdir(), 'pagenote-cfg-'));
   const r = spawnSync(process.execPath, [cli, 'init', '--global', '--config-dir', configDir], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const settings = readJson(join(configDir, 'settings.json'));
   assert.equal(ourHooks(settings).length, 1);
-  assert.ok(settings.permissions.allow.includes('mcp__kalnote__get_annotation_batch'));
+  assert.ok(settings.permissions.allow.includes('mcp__pagenote__get_annotation_batch'));
   assert.match(r.stdout, /every project of/);
   // With Claude Code installed, the server is registered in that account's own config.
   if (existsSync(join(configDir, '.claude.json'))) {
-    const server = readJson(join(configDir, '.claude.json')).mcpServers?.kalnote;
+    const server = readJson(join(configDir, '.claude.json')).mcpServers?.pagenote;
     assert.deepEqual(server?.args, [cli.replaceAll('\\', '/'), 'serve']);
   }
 });

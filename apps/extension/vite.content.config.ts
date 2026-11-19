@@ -16,7 +16,7 @@ export default defineConfig({
     lib: {
       entry: resolve(__dirname, 'src/content/index.ts'),
       formats: ['iife'],
-      name: 'KalNote',
+      name: 'PageNote',
       fileName: () => 'content.js',
     },
   },

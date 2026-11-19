@@ -1,6 +1,6 @@
-# Agent guide — KalNote
+# Agent guide — PageNote
 
-KalNote is a **Chrome MV3 side-panel extension** plus a **local Claude Code MCP channel bridge**. The user annotates elements, text, or regions on any page. Notes stay local drafts until the user picks some and clicks **Send to Claude Code**. The batch is POSTed to the bridge on `127.0.0.1`, and the bridge pushes it into the running Claude Code session as a channel event. A `UserPromptSubmit` hook is the fallback.
+PageNote is a **Chrome MV3 side-panel extension** plus a **local Claude Code MCP channel bridge**. The user annotates elements, text, or regions on any page. Notes stay local drafts until the user picks some and clicks **Send to Claude Code**. The batch is POSTed to the bridge on `127.0.0.1`, and the bridge pushes it into the running Claude Code session as a channel event. A `UserPromptSubmit` hook is the fallback.
 
 Background research and the reasons for this design are in `docs/research.md`.
 
@@ -8,8 +8,8 @@ Background research and the reasons for this design are in `docs/research.md`.
 
 | Path | Role |
 |------|------|
-| `packages/shared/src` | Wire contracts (`schema.ts`, zod), extension message types (`messages.ts`), Markdown builder (`markdown.ts`). Imported as TS source through the `@kalnote/shared` alias; no build step. |
-| `packages/bridge/src` | `index.ts` (MCP stdio server + channel + tools), `http.ts` (localhost ingress), `store.ts` (`<project>/.kalnote/batches`), `hook.ts` (UserPromptSubmit fallback), `cli.ts` (`token`, `init`). Built with tsup to `packages/bridge/dist`, all deps bundled. |
+| `packages/shared/src` | Wire contracts (`schema.ts`, zod), extension message types (`messages.ts`), Markdown builder (`markdown.ts`). Imported as TS source through the `@pagenote/shared` alias; no build step. |
+| `packages/bridge/src` | `index.ts` (MCP stdio server + channel + tools), `http.ts` (localhost ingress), `store.ts` (`<project>/.pagenote/batches`), `hook.ts` (UserPromptSubmit fallback), `cli.ts` (`token`, `init`). Built with tsup to `packages/bridge/dist`, all deps bundled. |
 | `apps/extension/src/components/ui` | shadcn components (Base UI flavour, `components.json` at the repo root). Use them as generated; restyle through theme tokens. |
 | `apps/extension/src/components/common` | Reusable **presentational** app components: props in, callbacks out, no `chrome.*`. |
 | `apps/extension/src/features/*` | Screens (notes / history / settings) composed from `common` + `ui`. |
@@ -29,7 +29,7 @@ Background research and the reasons for this design are in `docs/research.md`.
 
 There is one `package.json` at the root and no npm workspaces. This checkout lives on an exFAT drive, which can't hold the symlinks workspaces need. Add every dependency at the root.
 
-The root package (`kalnote-repo`) is private. The bridge is published to npm as **`kalnote`** from `packages/bridge/package.json`: `bin` is `dist/cli.js` (`init`, `init --global`, `token`, `serve`, `hook`), everything is bundled, so it has no dependencies. Keep `packages/bridge/package.json` `version` and `packages/bridge/src/version.ts` in step (a test checks it). To release: bump both, then `cd packages/bridge && npm publish --auth-type=web` (its `prepublishOnly` runs the root `verify`).
+The root package (`pagenote-repo`) is private. The bridge is published to npm as **`pagenote`** from `packages/bridge/package.json`: `bin` is `dist/cli.js` (`init`, `init --global`, `token`, `serve`, `hook`), everything is bundled, so it has no dependencies. Keep `packages/bridge/package.json` `version` and `packages/bridge/src/version.ts` in step (a test checks it). To release: bump both, then `cd packages/bridge && npm publish --auth-type=web` (its `prepublishOnly` runs the root `verify`).
 
 ## Rules
 
@@ -48,4 +48,4 @@ The root package (`kalnote-repo`) is private. The bridge is published to npm as 
 
 1. In `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and select `apps/extension/dist`.
 2. After changing the manifest or the service worker, click **Reload** on the extension card. After changing the content script, reload the target tab too.
-3. To test the bridge, run `node packages/bridge/dist/cli.js init` in a scratch project, then `claude --dangerously-load-development-channels server:kalnote`.
+3. To test the bridge, run `node packages/bridge/dist/cli.js init` in a scratch project, then `claude --dangerously-load-development-channels server:pagenote`.

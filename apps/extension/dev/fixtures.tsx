@@ -5,25 +5,21 @@
  */
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Bridge, CurrentProject, HistoryEntry, NoteProject, PanelState, Settings } from '@kalnote/shared/messages';
+import type { CurrentProject, NoteProject, PanelState, Settings } from '@pagenote/shared/messages';
 import '@/styles/theme.css';
 import { applyTheme } from '@/lib/theme';
-import { KALKI_PATH, KALKI_VIEWBOX } from '@/lib/kalki-logo';
+import { LOGO_PATH, LOGO_VIEWBOX } from '@/lib/logo-mark';
 import { Panel, type PanelActions, type PanelProps, type Tab } from '@/sidepanel/Panel';
 import { Splash } from '@/sidepanel/splash/Splash';
-import type { BridgeState } from '@/components/common/BridgeStatus';
 import fx from './fixtures.json';
 
 const drafts = fx.drafts as PanelState['drafts'];
-const history = fx.history as HistoryEntry[];
-const bridges = fx.bridges as Bridge[];
-const sameFolder = fx.sameFolderBridges as Bridge[];
+const history = fx.history as PanelState['history'];
 const settings = fx.settings as Settings;
 const projects = fx.projects as NoteProject[];
 const current = fx.current as CurrentProject;
 const project = (id: string) => projects.find((p) => p.id === id)!;
 const NOW = Date.parse('2026-10-30T12:00:00Z');
-const entry = (status: HistoryEntry['status']) => history.find((h) => h.status === status)!;
 
 // Grey placeholder "screenshots" so thumbnails render without IndexedDB.
 const shot = (id: string) =>
@@ -59,9 +55,6 @@ type Variant = {
   note?: string;
   state?: Partial<PanelState> | null;
   tab?: Tab;
-  bridgeState?: BridgeState;
-  bridgesList?: Bridge[];
-  active?: HistoryEntry | null;
   now?: number;
   /** Project the Notes tab shows (default: the current one). */
   viewProject?: string | null;
@@ -70,7 +63,6 @@ type Variant = {
 
 function PanelFrame(v: Variant) {
   const [tab, setTab] = useState<Tab>(v.tab ?? 'notes');
-  const list = v.bridgesList ?? bridges.slice(0, 1);
   const state: PanelState | null =
     v.state === null
       ? null
@@ -84,7 +76,6 @@ function PanelFrame(v: Variant) {
           current,
           ...v.state,
         };
-  const bs = v.bridgeState ?? 'online';
   const shown = v.viewProject === undefined ? (state?.current.projectId ?? null) : v.viewProject;
   const actions = new Proxy({} as PanelActions, {
     get: (_t, key) => (key === 'onTabChange' ? setTab : (...args: unknown[]) => console.log('[fixture]', String(key), ...args)),
@@ -94,15 +85,7 @@ function PanelFrame(v: Variant) {
       <Panel
         state={state}
         tab={tab}
-        bridgeState={bs}
-        defaultBridgeState={bs === 'session_offline' ? 'online' : bs}
-        bridges={bs === 'online' || bs === 'choose' || bs === 'session_offline' ? list : []}
         project={state?.projects.find((p) => p.id === shown) ?? null}
-        target={bs === 'online' ? list[0]! : null}
-        scanning={false}
-        testing={false}
-        testResult={null}
-        active={v.active ?? null}
         now={v.now ?? NOW}
         loadShot={shot}
         actions={actions}
@@ -113,45 +96,12 @@ function PanelFrame(v: Variant) {
 }
 
 const VARIANTS: Variant[] = [
-  { title: 'First run', note: 'no token → Settings', tab: 'settings', bridgeState: 'no_token', state: { drafts: [], history: [], settings: { ...settings, token: '' } } },
   { title: 'Loading', note: 'first GET_STATE in flight', state: null },
   { title: 'Empty', note: 'connected, no notes', state: { drafts: [], history: [] } },
   { title: 'Notes', note: 'two pages, grouped' },
   { title: 'Selection', note: 'This page filter + select-all banner', extra: { notesInit: { initialFilter: 'page', initialSelected: drafts.filter((d) => d.pageUrl === fx.page.url).map((d) => d.id) } } },
-  { title: 'Bridge offline', note: 'Send blocked with reason', bridgeState: 'offline', extra: { notesInit: { initialSelected: drafts.slice(0, 2).map((d) => d.id) } } },
-  { title: 'Bad token', bridgeState: 'bad_token', tab: 'settings' },
-  { title: 'Sending', active: entry('sending') },
-  { title: 'Delivered, waiting', note: '< 20 s', active: entry('accepted'), now: Date.parse(entry('accepted').submittedAt) + 5_000 },
-  { title: 'Waiting, hook hint', note: '> 20 s without ack', active: entry('accepted'), now: Date.parse(entry('accepted').submittedAt) + 60_000 },
-  { title: 'Attached to prompt', note: 'hook fallback', active: entry('injected') },
-  { title: 'Claude acknowledged', active: entry('received') },
-  { title: 'Done', note: 'with summary', active: entry('done') },
-  { title: 'Send failed', active: entry('failed') },
-  { title: 'History', note: 'every status', tab: 'history' },
-  { title: 'History empty', tab: 'history', state: { history: [] } },
-  { title: 'Settings', note: 'several sessions, none chosen', tab: 'settings', bridgeState: 'choose', bridgesList: bridges, state: { settings: { ...settings, targetCwd: null } } },
-  {
-    title: 'Settings',
-    note: 'same folder, two accounts: work chosen',
-    tab: 'settings',
-    bridgesList: sameFolder,
-    state: { settings: { ...settings, targetCwd: sameFolder[1]!.cwd, targetAccount: 'work' } },
-    extra: { target: sameFolder[1]! },
-  },
-  {
-    title: 'Settings',
-    note: 'chosen session not running',
-    tab: 'settings',
-    bridgeState: 'session_offline',
-    bridgesList: sameFolder,
-    state: { settings: { ...settings, targetCwd: '/home/dev/clients/Nivrity/hrms', targetAccount: 'work' } },
-  },
-  { title: 'Settings', note: 'connected + test passed', tab: 'settings', extra: { testResult: { ok: true, message: `Connected to ${bridges[0]!.project} (${bridges[0]!.cwd}) on port 8790.` } } },
-  { title: 'Settings', note: 'no session running', tab: 'settings', bridgeState: 'offline' },
   { title: 'Locked page', note: 'chrome:// tab', state: { page: fx.lockedPage } },
   { title: 'Annotating', note: 'mode on', state: { mode: true } },
-  { title: 'Project with own session', note: 'Hero redesign → kalki-travel-web', viewProject: 'prj_fx_hero', bridgesList: bridges },
-  { title: 'Own session not running', note: 'Send blocked', viewProject: 'prj_fx_hero', bridgeState: 'session_offline', bridgesList: bridges.slice(1), extra: { notesInit: { initialSelected: ['ann_fx011'] } } },
   { title: 'New site today', note: 'no project yet → suggested name', state: { current: { site: 'shop.example.org', projectId: null, suggestedName: 'shop.example.org · 30 Oct 2026' } } },
   { title: 'Older project', note: 'yesterday, empty', viewProject: 'prj_fx_yesterday' },
   { title: 'New project dialog', extra: { notesInit: { initialDialog: { kind: 'create', site: 'example.com', name: 'example.com · 30 Oct 2026 (2)' } } } },
@@ -181,7 +131,7 @@ function IconSheet() {
   const draw = (canvas: HTMLCanvasElement | null, size: number) => {
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
-    const [vx, vy, vw, vh] = KALKI_VIEWBOX.split(' ').map(Number) as [number, number, number, number];
+    const [vx, vy, vw, vh] = LOGO_VIEWBOX.split(' ').map(Number) as [number, number, number, number];
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = '#1e201f';
     ctx.beginPath();
@@ -193,7 +143,7 @@ function IconSheet() {
     ctx.translate((size - vw * s) / 2 - vx * s, pad - vy * s);
     ctx.scale(s, s);
     ctx.fillStyle = '#fcfcfe';
-    ctx.fill(new Path2D(KALKI_PATH), 'evenodd');
+    ctx.fill(new Path2D(LOGO_PATH), 'evenodd');
     ctx.restore();
   };
   return (
@@ -215,10 +165,10 @@ function Fixtures() {
   return (
     <div className='bg-background text-foreground min-h-screen p-6'>
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-        <svg viewBox={KALKI_VIEWBOX} width={22} height={22} fill='currentColor'>
-          <path d={KALKI_PATH} fillRule='evenodd' />
+        <svg viewBox={LOGO_VIEWBOX} width={22} height={22} fill='currentColor'>
+          <path d={LOGO_PATH} fillRule='evenodd' />
         </svg>
-        <h1 style={{ font: '600 18px system-ui', margin: 0 }}>KalNote · UI fixtures</h1>
+        <h1 style={{ font: '600 18px system-ui', margin: 0 }}>PageNote · UI fixtures</h1>
         <label style={{ marginLeft: 'auto', font: '13px system-ui', display: 'flex', gap: 6, alignItems: 'center' }}>
           <input
             type='checkbox'

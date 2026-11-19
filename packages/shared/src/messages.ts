@@ -11,7 +11,7 @@ export type Draft = Omit<Annotation, 'screenshot'> & { hasShot: boolean; project
 export type DraftInput = Omit<Draft, 'id' | 'hasShot' | 'createdAt' | 'projectId'>;
 
 /**
- * A KalNote project: a folder of notes. Each site gets one automatically per
+ * A PageNote project: a folder of notes. Each site gets one automatically per
  * day; the user can add as many more as they like. It can name its own
  * Claude Code session to send to.
  */
@@ -54,7 +54,7 @@ export type HistoryEntry = {
   error?: string;
   errorKind?: ErrorKind;
   updatedAt: string;
-  /** KalNote project the notes came from (the name outlives the project). */
+  /** PageNote project the notes came from (the name outlives the project). */
   projectId?: string;
   projectName?: string;
 };
@@ -228,7 +228,7 @@ export function completion(typed: string, candidates: string[]): string | null {
 /** Folder name of a session's project dir. */
 export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 
-/** "kalnote · personal": how a chosen session is named in messages. */
+/** "pagenote · personal": how a chosen session is named in messages. */
 export const sessionLabel = (cwd: string, account?: string | null) => `${folderName(cwd)}${account ? ` · ${account}` : ''}`;
 
 /**

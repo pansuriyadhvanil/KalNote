@@ -6,8 +6,8 @@
     "types": ["chrome", "vite/client"],
     "paths": {
       "@/*": ["./src/*"],
-      "@kalnote/shared": ["../../packages/shared/src/index.ts"],
-      "@kalnote/shared/*": ["../../packages/shared/src/*"]
+      "@pagenote/shared": ["../../packages/shared/src/index.ts"],
+      "@pagenote/shared/*": ["../../packages/shared/src/*"]
     }
   },
   "include": ["src", "dev", "scripts", "vite.config.ts", "vite.content.config.ts"]

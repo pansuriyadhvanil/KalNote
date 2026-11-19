@@ -19,8 +19,8 @@ const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
 
 /** name → [fixture overrides, strings that must appear] */
 const SCENARIOS = {
-  first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [] }, ['Bridge token', 'KalNote']],
-  empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'kalki-travel-web']],
+  first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [] }, ['Bridge token', 'PageNote']],
+  empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'demo-travel-web']],
   notes: [{}, ['Kailash Yatra Package', 'Char Dham Yatra', 'Increase the heading size', 'this page']],
   offline: [{ bridges: [] }, ['Claude Code offline']],
   choose: [{ settings: { ...fx.settings, targetCwd: null }, bridges: fx.bridges }, ['Choose a session']],
