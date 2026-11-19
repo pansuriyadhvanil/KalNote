@@ -1,6 +1,7 @@
 import type { Annotation, Batch, SourceHint } from '@kalnote/shared/schema';
 import {
   afterShotKey,
+  isSpatial,
   isSupportedUrl,
   KEYS,
   localDay,
@@ -394,7 +395,7 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
     case 'FOCUS_ANNOTATION': {
       const draft = await findNote(msg.id);
       const tab = await activeTab(msg.windowId);
-      if (!draft || !tab?.id) return null;
+      if (!draft || !tab?.id || !isSpatial(draft.kind)) return null; // a console/network note isn't a place to scroll to
       // Ask the page first rather than comparing URLs here: sites rewrite their
       // query/hash after load, and navigating to the page the tab is already
       // on reloads it.

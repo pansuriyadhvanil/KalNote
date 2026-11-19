@@ -12,6 +12,17 @@ import { cn } from '@/lib/utils';
 
 /** One-line locator shown under the badge: the most greppable thing we have. */
 export function locatorHint(d: Draft): string {
+  if (d.kind === 'network' && d.network) {
+    const r = d.network;
+    let path = r.url;
+    try {
+      path = new URL(r.url).pathname;
+    } catch {
+      /* keep as is */
+    }
+    return `${r.method} ${path} → ${r.error ? 'failed' : (r.status ?? '…')}`;
+  }
+  if (d.kind === 'console' && d.console) return d.console.message.split('\n')[0]!;
   if (d.kind === 'text' && d.quote) return `“${d.quote}”`;
   if (d.kind === 'region') return `${Math.round(d.rect.w)}×${Math.round(d.rect.h)} region${d.tag ? ` · <${d.tag}>` : ''}`;
   const first = d.findBy ? Object.values(d.findBy)[0] : undefined;
@@ -62,7 +73,7 @@ export function NoteRow({
         editing && 'cursor-default',
       )}
       onClick={() => !editing && onFocus()}
-      title={editing ? undefined : 'Show on page'}
+      title={editing ? undefined : draft.kind === 'console' || draft.kind === 'network' ? 'Open the Page tab' : 'Show on page'}
     >
       <div className='pt-0.5' onClick={(e) => e.stopPropagation()}>
         <Checkbox checked={selected} onCheckedChange={(v) => onSelect(!!v)} aria-label='Select note' />

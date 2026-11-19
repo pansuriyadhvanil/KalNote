@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toMarkdown } from '@kalnote/shared/markdown';
 import {
+  isSpatial,
   KEYS,
   type Bridge,
   type DiscoverResult,
@@ -253,17 +254,19 @@ export function App() {
   // Opening a review, or the page its notes are on: capture what's here and not captured yet.
   useEffect(() => {
     if (!review || !pageUrl) return;
-    const todo = review.annotations.filter((a) => a.pageUrl === pageUrl && !review.afterShots?.[a.id] && !checksRef.current[a.id]);
+    const todo = review.annotations.filter((a) => isSpatial(a.kind) && a.pageUrl === pageUrl && !review.afterShots?.[a.id] && !checksRef.current[a.id]);
     if (!todo.length) return;
     const t = setTimeout(() => void recheck(review.batchId, todo.map((a) => a.id)), 400); // let the page settle
     return () => clearTimeout(t);
     // Only on open / page change, not on every capture (`review` changes with each one).
   }, [reviewId, pageUrl]);
 
-  // Page tab: ask the active tab what's new, once a second while it's shown (not while paused).
+  // Page tab: ask the active tab what's new, once a second while it's shown (not while paused),
+  // or while a review of console/network notes needs to see what happened since.
   const pageTabId = state?.page.tabId ?? null;
+  const reviewNeedsLog = !!review?.annotations.some((a) => !isSpatial(a.kind));
   useEffect(() => {
-    if (tab !== 'page' || pagePaused) return;
+    if ((tab !== 'page' && !reviewNeedsLog) || pagePaused) return;
     const cur = pageCursor.current;
     if (cur.tabId !== pageTabId) {
       // Another tab: its own log.
@@ -310,14 +313,21 @@ export function App() {
       alive = false;
       clearInterval(t);
     };
-  }, [tab, pageTabId, pagePaused]);
+  }, [tab, pageTabId, pagePaused, reviewNeedsLog]);
 
   const win = () => windowId.current;
 
   const actions: PanelActions = {
     onTabChange: setTab,
     onToggleMode: () => quiet(send({ type: 'SET_MODE', on: !state?.mode, windowId: win() })),
-    onFocus: (id) => quiet(send({ type: 'FOCUS_ANNOTATION', id, windowId: win() })),
+    onFocus: (id) => {
+      // A console/network note opens the Page tab (it isn't a place on the page).
+      const d = state?.drafts.find((x) => x.id === id) ?? state?.history.flatMap((h) => h.annotations).find((x) => x.id === id);
+      if (d && !isSpatial(d.kind)) {
+        setReviewId(null);
+        setTab('page');
+      } else quiet(send({ type: 'FOCUS_ANNOTATION', id, windowId: win() }));
+    },
     onUpdate: (id, note, rev) =>
       void send({ type: 'UPDATE_DRAFT', id, note, rev }).catch((err) => {
         if (err instanceof PanelError && err.kind === 'conflict') {
@@ -421,7 +431,7 @@ export function App() {
     },
     onCloseReview: () => setReviewId(null),
     onRecheck: (annId) => review && quiet(recheck(review.batchId, [annId])),
-    onRecheckAll: () => review && quiet(recheck(review.batchId, review.annotations.filter((a) => a.pageUrl === pageUrl).map((a) => a.id))),
+    onRecheckAll: () => review && quiet(recheck(review.batchId, review.annotations.filter((a) => isSpatial(a.kind) && a.pageUrl === pageUrl).map((a) => a.id))),
     onVerdict: (annId, verdict) => review && quiet(send({ type: 'SET_REVIEW', batchId: review.batchId, annId, verdict })),
     onFollowUp: async (annId, note) => {
       if (review) await send<HistoryEntry>({ type: 'FOLLOW_UP', batchId: review.batchId, annId, note, windowId: win() });
