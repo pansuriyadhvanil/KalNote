@@ -25,6 +25,11 @@ const current = fx.current as CurrentProject;
 const project = (id: string) => projects.find((p) => p.id === id)!;
 const NOW = Date.parse('2026-10-30T12:00:00Z');
 const entry = (status: HistoryEntry['status']) => history.find((h) => h.status === status)!;
+/** Two Claude sessions in the same folder and account (bridge 0.4: session id, branch, start). */
+const twins: Bridge[] = [
+  { ...bridges[0]!, version: '0.4.0', port: 8790, sessionId: 'sess-main-0001', branch: 'main', startedAt: '2026-10-30T09:05:00Z' },
+  { ...bridges[0]!, version: '0.4.0', port: 8791, sessionId: 'sess-feat-0002', branch: 'feature/pricing', startedAt: '2026-10-30T10:42:00Z', channelConfirmed: false },
+];
 /** The page the "done" batch's notes are on, so Review can capture them. */
 const charDham = { ...fx.page, url: 'https://example.com/packages/char-dham', title: 'Char Dham Yatra' };
 
@@ -99,7 +104,7 @@ function PanelFrame(v: Variant) {
         tab={tab}
         bridgeState={bs}
         defaultBridgeState={bs === 'session_offline' ? 'online' : bs}
-        bridges={bs === 'online' || bs === 'choose' || bs === 'session_offline' ? list : []}
+        bridges={bs === 'online' || bs === 'choose' || bs === 'session_offline' || bs === 'ambiguous' ? list : []}
         project={state?.projects.find((p) => p.id === shown) ?? null}
         target={bs === 'online' ? list[0]! : null}
         scanning={false}
@@ -162,6 +167,15 @@ const VARIANTS: Variant[] = [
   { title: 'Delete project dialog', note: 'has notes', extra: { notesInit: { initialDialog: { kind: 'delete', project: project('prj_fx_today'), count: 10 } } } },
   { title: 'Move to', note: 'notes selected → Move to menu in the header row', extra: { notesInit: { initialSelected: ['ann_fx001', 'ann_fx002'] } } },
   { title: 'Live mode', note: '⚡ on: notes go out on save', state: { drafts: [], settings: { ...settings, autoSend: true } } },
+  {
+    title: 'Two sessions, one folder',
+    note: 'Send asks which (0.4)',
+    bridgeState: 'ambiguous',
+    bridgesList: twins,
+    extra: { chooser: { sessions: [twins[1]!, twins[0]!], count: 2 } },
+  },
+  { title: 'Settings', note: 'two sessions in one folder: branch + start time', tab: 'settings', bridgeState: 'ambiguous', bridgesList: twins },
+  { title: 'Edit conflict', note: 'saved in another window meanwhile', extra: { notice: 'This note changed in another window. Showing the latest; edit it again if needed.' } },
   {
     title: 'Review',
     note: 'just opened: capturing after crops',

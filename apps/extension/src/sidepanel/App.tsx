@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toMarkdown } from '@kalnote/shared/markdown';
 import {
-  isChosenSession,
   KEYS,
   type Bridge,
   type DiscoverResult,
@@ -15,7 +14,8 @@ import {
 import type { BridgeState } from '@/components/common/BridgeStatus';
 import type { CheckState } from '@/features/review/ReviewView';
 import type { TestResult } from '@/features/settings/SettingsTab';
-import { send } from '@/lib/messaging';
+import { pickSession, type SessionTarget } from '@kalnote/shared/sessions';
+import { PanelError, send } from '@/lib/messaging';
 import { shotUrl } from '@/lib/shots';
 import { applyTheme } from '@/lib/theme';
 import { Panel, type MissingSession, type PanelActions, type Tab } from './Panel';
@@ -41,36 +41,40 @@ function copyNotes(drafts: Draft[], batchId: string, submittedAt: string, title?
   return navigator.clipboard.writeText(md);
 }
 
-/** Where notes would go: a project's own session (`projectCwd`), else the Settings default. */
+type Reach = { state: BridgeState; target: Bridge | null; missing: MissingSession | null; candidates: Bridge[] };
+
 /**
  * Where notes would go, same rules as the worker's resolveTarget: a project's
- * own session, else the session chosen in Settings (folder + account), else
- * the only one running. A chosen session that isn't running blocks sending
- * (`missing` says which) rather than falling back to another.
+ * own session, else the session chosen in Settings (folder + account, maybe
+ * pinned), else the only one running. A chosen session that isn't running
+ * blocks sending (`missing` says which) rather than falling back to another;
+ * several matching is `ambiguous` and Send asks which (`candidates`).
  */
-function bridgeStateOf(
-  settings: Settings | undefined,
-  scan: DiscoverResult | null,
-  project: { cwd: string; account?: string | null } | null = null,
-): { state: BridgeState; target: Bridge | null; missing: MissingSession | null } {
-  const none = { target: null, missing: null };
+function bridgeStateOf(settings: Settings | undefined, scan: DiscoverResult | null, project: NoteProject | null = null): Reach {
+  const none = { target: null, missing: null, candidates: [] };
   if (!settings?.token) return { state: 'no_token', ...none };
   if (!scan) return { state: 'scanning', ...none };
   if (scan.bridges.length === 0 && scan.unauthorized) return { state: 'bad_token', ...none };
-  if (project) {
-    const own = scan.bridges.find((b) => isChosenSession(b, project.cwd, project.account)) ?? null;
-    if (own) return { state: 'online', target: own, missing: null };
-    return { state: 'session_offline', target: null, missing: { cwd: project.cwd, account: project.account ?? null, from: 'project' } };
+  const from = project?.targetCwd ? ('project' as const) : ('settings' as const);
+  const t: SessionTarget | null = project?.targetCwd
+    ? { cwd: project.targetCwd, account: project.targetAccount, pinned: project.pinnedSession }
+    : settings.targetCwd
+      ? { cwd: settings.targetCwd, account: settings.targetAccount, pinned: settings.pinnedSession }
+      : null;
+  // Nothing running at all: plain "offline" (a project's own session still says which one it waits for).
+  if (scan.bridges.length === 0 && from === 'settings') return { state: 'offline', ...none };
+  if (!t) {
+    if (scan.bridges.length === 1) return { state: 'online', ...none, target: scan.bridges[0]! };
+    return { state: 'choose', ...none };
   }
-  if (scan.bridges.length === 0) return { state: 'offline', ...none };
-  if (settings.targetCwd) {
-    const chosen = scan.bridges.find((b) => isChosenSession(b, settings.targetCwd, settings.targetAccount)) ?? null;
-    if (chosen) return { state: 'online', target: chosen, missing: null };
-    return { state: 'session_offline', target: null, missing: { cwd: settings.targetCwd, account: settings.targetAccount, from: 'settings' } };
-  }
-  if (scan.bridges.length === 1) return { state: 'online', target: scan.bridges[0]!, missing: null };
-  return { state: 'choose', ...none };
+  const r = pickSession(scan.bridges, t);
+  if ('ok' in r) return { state: 'online', ...none, target: r.ok };
+  if ('ambiguous' in r) return { state: 'ambiguous', ...none, candidates: r.ambiguous };
+  return { state: 'session_offline', ...none, missing: { cwd: t.cwd, account: t.account ?? null, from } };
 }
+
+/** What the session chooser is open for: a new send, or retrying a batch that hit "several sessions". */
+type Choosing = { kind: 'send'; ids: string[] } | { kind: 'retry'; batchId: string; count: number } | null;
 
 /**
  * Data container for the panel: everything that talks to the service worker
@@ -93,10 +97,14 @@ export function App() {
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
   const checksRef = useRef(checks);
   checksRef.current = checks;
+  const [choosing, setChoosing] = useState<Choosing>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // This panel's window: its bar tracks this window's sends, and its active tab is the one it shows.
+  const windowId = useRef<number | undefined>(undefined);
   const firstLoad = useRef(true);
 
   const refresh = useCallback(async () => {
-    const next = await send<PanelState>({ type: 'GET_STATE' });
+    const next = await send<PanelState>({ type: 'GET_STATE', windowId: windowId.current });
     setState(next);
     applyTheme(next.settings.theme);
     if (firstLoad.current) {
@@ -117,24 +125,36 @@ export function App() {
   // First load holds the splash so it hands off to real content, not a skeleton.
   useEffect(() => {
     const release = holdSplash();
-    void refresh().finally(release);
+    void (async () => {
+      windowId.current = await chrome.windows?.getCurrent?.().then((w) => w.id, () => undefined);
+      await refresh().finally(release);
+      if (windowId.current === undefined) return;
+      const k = KEYS.active(windowId.current);
+      setActiveId(((await chrome.storage.session.get(k))[k] as string | undefined) ?? null);
+    })();
     void rescan();
-    void chrome.storage.session.get(KEYS.active).then((r) => setActiveId((r[KEYS.active] as string) ?? null));
   }, [refresh, rescan]);
 
-  // The worker writes; we listen. Session area covers per-tab annotate mode.
+  // The worker writes; we listen. Notes, batches and projects arrive on the
+  // 'kalnote' channel; settings and per-tab/window state through chrome.storage.
   useEffect(() => {
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area === 'session') {
-        if (KEYS.active in changes) setActiveId((changes[KEYS.active]!.newValue as string) ?? null);
-        // Frame maps and pending focus don't change what the panel shows.
-        if (!Object.keys(changes).some((k) => k === KEYS.active || k.startsWith('mode:'))) return;
+        const mine = windowId.current === undefined ? null : KEYS.active(windowId.current);
+        if (mine && mine in changes) setActiveId((changes[mine]!.newValue as string | undefined) ?? null);
+        // Frame maps, pending focus and other windows' bars don't change what this panel shows.
+        if (!Object.keys(changes).some((k) => k === mine || k.startsWith('mode:') || k.startsWith('tabProject:'))) return;
       }
       void refresh();
       if (area === 'local' && KEYS.settings in changes) void rescan();
     };
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('kalnote') : null;
+    if (channel) channel.onmessage = () => void refresh();
     chrome.storage.onChanged.addListener(onChange);
-    return () => chrome.storage.onChanged.removeListener(onChange);
+    return () => {
+      chrome.storage.onChanged.removeListener(onChange);
+      channel?.close();
+    };
   }, [refresh, rescan]);
 
   // The panel outlives tab switches and navigations: re-read page + mode.
@@ -178,11 +198,7 @@ export function App() {
     return state?.projects.find((p) => p.id === id) ?? null;
   }, [viewId, state?.current.projectId, state?.projects]);
 
-  const { state: bridgeState, target, missing } = bridgeStateOf(
-    state?.settings,
-    scan,
-    project?.targetCwd ? { cwd: project.targetCwd, account: project.targetAccount } : null,
-  );
+  const { state: bridgeState, target, missing, candidates } = bridgeStateOf(state?.settings, scan, project);
   const { state: defaultBridgeState } = bridgeStateOf(state?.settings, scan);
   const active = useMemo(
     () => (activeId ? (state?.history.find((h) => h.batchId === activeId) ?? null) : null),
@@ -195,7 +211,7 @@ export function App() {
   const recheck = useCallback(async (batchId: string, annIds: string[]) => {
     for (const annId of annIds) {
       setChecks((c) => ({ ...c, [annId]: 'checking' }));
-      const r = await send<RecheckResult | null>({ type: 'RECHECK', batchId, annId }).catch(() => null);
+      const r = await send<RecheckResult | null>({ type: 'RECHECK', batchId, annId, windowId: windowId.current }).catch(() => null);
       setChecks((c) => ({ ...c, [annId]: r?.status ?? 'not_found' }));
     }
   }, []);
@@ -212,18 +228,45 @@ export function App() {
     // Only on open / page change, not on every capture (`review` changes with each one).
   }, [reviewId, pageUrl]);
 
+  const win = () => windowId.current;
+
   const actions: PanelActions = {
     onTabChange: setTab,
-    onToggleMode: () => quiet(send({ type: 'SET_MODE', on: !state?.mode })),
-    onFocus: (id) => quiet(send({ type: 'FOCUS_ANNOTATION', id })),
-    onUpdate: (id, note) => quiet(send({ type: 'UPDATE_DRAFT', id, note })),
+    onToggleMode: () => quiet(send({ type: 'SET_MODE', on: !state?.mode, windowId: win() })),
+    onFocus: (id) => quiet(send({ type: 'FOCUS_ANNOTATION', id, windowId: win() })),
+    onUpdate: (id, note, rev) =>
+      void send({ type: 'UPDATE_DRAFT', id, note, rev }).catch((err) => {
+        if (err instanceof PanelError && err.kind === 'conflict') {
+          setNotice(err.message);
+          void refresh();
+        } else console.warn('[kalnote]', err);
+      }),
     onDelete: (ids) => quiet(send({ type: 'DELETE_DRAFTS', ids })),
-    onSend: (ids) => quiet(send<HistoryEntry>({ type: 'SEND_BATCH', ids })),
-    onDismissActive: () => quiet(send({ type: 'SET_ACTIVE', batchId: null })),
-    onRetry: (batchId) => quiet(send({ type: 'RETRY', batchId })),
+    // Several sessions where these go: ask which, never guess.
+    onSend: (ids) => (bridgeState === 'ambiguous' ? setChoosing({ kind: 'send', ids }) : quiet(send<HistoryEntry>({ type: 'SEND_BATCH', ids, windowId: win() }))),
+    onDismissActive: () => {
+      const w = win();
+      if (w === undefined) setActiveId(null);
+      else quiet(send({ type: 'SET_ACTIVE', batchId: null, windowId: w }));
+    },
+    onRetry: (batchId) => {
+      const h = state?.history.find((x) => x.batchId === batchId);
+      if (h?.errorKind === 'ambiguous_session') setChoosing({ kind: 'retry', batchId, count: h.annotations.length });
+      else quiet(send({ type: 'RETRY', batchId, windowId: win() }));
+    },
+    onChooseSession: (sessionId, remember) => {
+      const c = choosing;
+      setChoosing(null);
+      if (!c) return;
+      const session = { sessionId, remember };
+      if (c.kind === 'send') quiet(send<HistoryEntry>({ type: 'SEND_BATCH', ids: c.ids, windowId: win(), session }));
+      else quiet(send({ type: 'RETRY', batchId: c.batchId, windowId: win(), session }));
+    },
+    onCloseChooser: () => setChoosing(null),
+    onDismissNotice: () => setNotice(null),
     onResend: (batchId) => {
       setTab('notes');
-      quiet(send({ type: 'RESEND', batchId }));
+      quiet(send({ type: 'RESEND', batchId, windowId: win() }));
     },
     onCopy: (batchId) => {
       const h = state?.history.find((x) => x.batchId === batchId);
@@ -243,11 +286,11 @@ export function App() {
     },
     onSelectProject: (id) => {
       setViewId(id);
-      quiet(send({ type: 'SELECT_PROJECT', id }));
+      quiet(send({ type: 'SELECT_PROJECT', id, tabId: state?.page.tabId }));
     },
     onCreateProject: (site, name, opts) => {
       quiet(
-        send<NoteProject>({ type: 'CREATE_PROJECT', site, name, auto: opts?.auto }).then(async (p) => {
+        send<NoteProject>({ type: 'CREATE_PROJECT', site, name, auto: opts?.auto, tabId: state?.page.tabId }).then(async (p) => {
           if (opts?.moveIds?.length) await send({ type: 'MOVE_DRAFTS', ids: opts.moveIds, projectId: p.id });
           setViewId(p.id);
         }),
@@ -259,7 +302,8 @@ export function App() {
       quiet(send({ type: 'DELETE_PROJECT', id }));
     },
     onMoveDrafts: (ids, projectId) => quiet(send({ type: 'MOVE_DRAFTS', ids, projectId })),
-    onSetProjectTarget: (id, targetCwd, targetAccount) => quiet(send({ type: 'SET_PROJECT_TARGET', id, targetCwd, targetAccount })),
+    onSetProjectTarget: (id, targetCwd, targetAccount, pinnedSession) =>
+      quiet(send({ type: 'SET_PROJECT_TARGET', id, targetCwd, targetAccount, pinnedSession })),
     onDeleteHistory: (batchIds) => quiet(send({ type: 'DELETE_HISTORY', batchIds })),
     onSaveSettings: (patch) => {
       if (patch.theme) applyTheme(patch.theme);
@@ -287,7 +331,7 @@ export function App() {
     onRecheckAll: () => review && quiet(recheck(review.batchId, review.annotations.filter((a) => a.pageUrl === pageUrl).map((a) => a.id))),
     onVerdict: (annId, verdict) => review && quiet(send({ type: 'SET_REVIEW', batchId: review.batchId, annId, verdict })),
     onFollowUp: async (annId, note) => {
-      if (review) await send<HistoryEntry>({ type: 'FOLLOW_UP', batchId: review.batchId, annId, note });
+      if (review) await send<HistoryEntry>({ type: 'FOLLOW_UP', batchId: review.batchId, annId, note, windowId: win() });
     },
   };
 
@@ -308,6 +352,12 @@ export function App() {
       now={now}
       loadShot={shotUrl}
       review={review ? { entry: review, checks } : null}
+      notice={notice}
+      chooser={
+        choosing
+          ? { sessions: candidates, count: choosing.kind === 'send' ? choosing.ids.length : choosing.count }
+          : null
+      }
       actions={actions}
     />
   );

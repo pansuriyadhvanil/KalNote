@@ -33,16 +33,24 @@ export function NoteRow({
   loadShot: ShotLoader;
   onSelect: (on: boolean) => void;
   onFocus: () => void;
-  onUpdate: (note: string) => void;
+  /** `rev`: the note's version when editing began, so an edit made meanwhile in another window isn't overwritten. */
+  onUpdate: (note: string, rev?: number) => void;
   onDelete: () => void;
   onCopy: () => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(draft.note);
+  const [editRev, setEditRev] = useState(draft.rev ?? 0);
+  // Start from the latest text (another window may have edited it), and remember which version.
+  const startEditing = () => {
+    setValue(draft.note);
+    setEditRev(draft.rev ?? 0);
+    setEditing(true);
+  };
 
   const save = () => {
     const v = value.trim();
-    if (v && v !== draft.note) onUpdate(v);
+    if (v && v !== draft.note) onUpdate(v, editRev);
     setEditing(false);
   };
 
@@ -116,7 +124,7 @@ export function NoteRow({
           className='bg-background/90 absolute top-1.5 right-1.5 flex gap-0.5 rounded-md opacity-0 shadow-xs transition-opacity group-hover/row:opacity-100 focus-within:opacity-100'
           onClick={(e) => e.stopPropagation()}
         >
-          <Button variant='ghost' size='icon-xs' aria-label='Edit note' onClick={() => setEditing(true)}>
+          <Button variant='ghost' size='icon-xs' aria-label='Edit note' onClick={startEditing}>
             <PencilIcon />
           </Button>
           <CopyButton variant='ghost' size='icon-xs' title='Copy this note as Markdown' onCopy={onCopy} />

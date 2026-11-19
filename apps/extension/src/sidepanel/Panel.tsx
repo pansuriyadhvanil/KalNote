@@ -1,4 +1,4 @@
-import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon, ZapIcon } from 'lucide-react';
+import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon, TriangleAlertIcon, ZapIcon } from 'lucide-react';
 import {
   sessionLabel,
   type Bridge,
@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BridgeStatus, type BridgeState } from '@/components/common/BridgeStatus';
 import { KalkiMark } from '@/components/common/KalkiMark';
 import { ListSkeleton } from '@/components/common/ListSkeleton';
+import { SessionChooser } from '@/components/common/SessionChooser';
 import { Kbd } from '@/components/common/primitives';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
@@ -28,7 +29,8 @@ export type PanelActions = {
   onTabChange: (tab: Tab) => void;
   onToggleMode: () => void;
   onFocus: (id: string) => void;
-  onUpdate: (id: string, note: string) => void;
+  /** `rev`: the note's version when editing began (a newer one there is a conflict). */
+  onUpdate: (id: string, note: string, rev?: number) => void;
   onDelete: (ids: string[]) => void;
   onSend: (ids: string[]) => void;
   onCopyDrafts: (ids: string[]) => Promise<void> | void;
@@ -46,13 +48,16 @@ export type PanelActions = {
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
+  onSetProjectTarget: (id: string, cwd: string | null, account: string | null, pinned?: string | null) => void;
   onReview: (batchId: string) => void;
   onCloseReview: () => void;
   onRecheck: ReviewViewProps['onRecheck'];
   onRecheckAll: ReviewViewProps['onRecheckAll'];
   onVerdict: ReviewViewProps['onVerdict'];
   onFollowUp: ReviewViewProps['onFollowUp'];
+  onChooseSession: (sessionId: string, remember: boolean) => void;
+  onCloseChooser: () => void;
+  onDismissNotice: () => void;
 };
 
 export type PanelProps = {
@@ -77,6 +82,10 @@ export type PanelProps = {
   loadShot: ShotLoader;
   /** The finished batch being reviewed (shown instead of the tabs), or null. */
   review?: { entry: HistoryEntry; checks: Record<string, CheckState> } | null;
+  /** A one-line message above the content (an edit lost to another window…). */
+  notice?: string | null;
+  /** Several Claude sessions match where notes go: which one (open while set). */
+  chooser?: { sessions: Bridge[]; count: number } | null;
   actions: PanelActions;
   /** Dev fixtures only: preset Notes selection / filter. */
   notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter' | 'initialDialog'>;
@@ -89,6 +98,7 @@ const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = 
   no_token: 'Add your bridge token in Settings to send.',
   bad_token: 'The bridge rejected your token. Check Settings.',
   choose: 'Choose which Claude Code session receives notes.',
+  ambiguous: null, // Send asks which session
 };
 
 /** Delivery status of each follow-up a review sent, by the note it followed up. */
@@ -207,6 +217,23 @@ export function Panel(p: PanelProps) {
           </TabsTrigger>
         </TabsList>
       </header>
+
+      {p.notice && (
+        <div role='status' className='bg-gold-soft flex items-start gap-2 border-b px-3 py-2 text-xs leading-relaxed'>
+          <TriangleAlertIcon className='mt-0.5 size-3.5 shrink-0' />
+          <span className='min-w-0 flex-1'>{p.notice}</span>
+          <button type='button' className='font-medium underline underline-offset-2' onClick={a.onDismissNotice}>
+            OK
+          </button>
+        </div>
+      )}
+      <SessionChooser
+        open={!!p.chooser}
+        sessions={p.chooser?.sessions ?? []}
+        count={p.chooser?.count ?? 0}
+        onChoose={a.onChooseSession}
+        onClose={a.onCloseChooser}
+      />
 
       <main className='min-h-0 flex-1 overflow-hidden'>
         {!state ? (

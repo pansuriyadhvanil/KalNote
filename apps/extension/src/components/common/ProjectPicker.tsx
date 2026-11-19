@@ -1,5 +1,7 @@
 import { ChevronDownIcon, EllipsisIcon, FolderIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
-import { folderName, isChosenSession, sessionLabel, type Bridge, type NoteProject } from '@kalnote/shared/messages';
+import { GitBranchIcon } from 'lucide-react';
+import { folderName, sessionLabel, type Bridge, type NoteProject } from '@kalnote/shared/messages';
+import { pickSession, sessionKeyOf } from '@kalnote/shared/sessions';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,12 +19,37 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-/** A running session as a menu/radio value: its port, unique while it runs. */
-export const sessionKey = (b: Bridge) => `port:${b.port}`;
+/** A running session as a menu/radio value: its session id (bridges before 0.4: its port). */
+export const sessionKey = sessionKeyOf;
 
-/** The one running session a saved choice (folder + account) points at, if any. */
-export const chosenSession = (bridges: Bridge[], cwd: string | null, account: string | null | undefined) =>
-  bridges.find((b) => isChosenSession(b, cwd, account)) ?? null;
+/** What a saved choice (folder + account, maybe pinned) points at now:
+ *  the one session, or several (Send asks which), or none running. */
+export function chosenSession(bridges: Bridge[], cwd: string | null, account: string | null | undefined, pinned?: string | null) {
+  if (!cwd) return { one: null, several: false };
+  const r = pickSession(bridges, { cwd, account, pinned });
+  return { one: 'ok' in r ? r.ok : null, several: 'ambiguous' in r };
+}
+
+/** Whether another running session shares this one's folder and account (then picking it pins it). */
+export const hasTwin = (bridges: Bridge[], b: Bridge) =>
+  bridges.filter((x) => x.cwd === b.cwd && (x.account ?? 'default') === (b.account ?? 'default')).length > 1;
+
+/** "⎇ main · 10:42": tells two sessions in one folder apart. */
+export function SessionMeta({ bridge }: { bridge: Bridge }) {
+  const at = bridge.startedAt ? new Date(bridge.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+  if (!bridge.branch && !at) return null;
+  return (
+    <span className='text-muted-foreground flex min-w-0 shrink items-center gap-1 text-[10px]'>
+      {bridge.branch && (
+        <>
+          <GitBranchIcon className='size-2.5 shrink-0' />
+          <span className='truncate font-mono'>{bridge.branch}</span>
+        </>
+      )}
+      {at && <span className='shrink-0 tabular-nums'>{bridge.branch ? `· ${at}` : at}</span>}
+    </span>
+  );
+}
 
 /** "work" badge, so two sessions in the same folder can be told apart. */
 export function AccountBadge({ account }: { account?: string }) {
@@ -97,14 +124,16 @@ export function ProjectPicker({
   onCreateToday: () => void;
   onRename: () => void;
   onDelete: () => void;
-  onSetTarget: (cwd: string | null, account: string | null) => void;
+  /** `pinned`: one of several sessions in that folder + account. */
+  onSetTarget: (cwd: string | null, account: string | null, pinned: string | null) => void;
 }) {
   const groups = projectGroups(projects, site, counts);
   const todayMissing = !!site && !projects.some((p) => p.auto && p.site === site && p.day === today);
   const label = value?.name ?? (site ? suggestedName : 'Choose a project');
   const target = value?.targetCwd ?? null;
   const targetAccount = value?.targetAccount ?? null;
-  const running = chosenSession(bridges, target, targetAccount);
+  const { one: running, several } = chosenSession(bridges, target, targetAccount, value?.pinnedSession);
+  const pinned = !!(running && value?.pinnedSession && sessionKey(running) === value.pinnedSession);
 
   return (
     <div className='flex items-center gap-1'>
@@ -157,21 +186,31 @@ export function ProjectPicker({
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className='w-64'>
               <DropdownMenuRadioGroup
-                value={!target ? '' : running ? sessionKey(running) : 'missing'}
+                value={!target ? '' : running && (pinned || !hasTwin(bridges, running)) ? sessionKey(running) : several ? 'several' : 'missing'}
                 onValueChange={(v) => {
-                  if (v === 'missing') return;
+                  if (v === 'missing' || v === 'several') return;
                   const b = bridges.find((x) => sessionKey(x) === v);
-                  onSetTarget(b?.cwd ?? null, b ? (b.account ?? 'default') : null);
+                  // One of two sessions in the same folder: stick to that one.
+                  onSetTarget(b?.cwd ?? null, b ? (b.account ?? 'default') : null, b && hasTwin(bridges, b) ? sessionKey(b) : null);
                 }}
               >
                 <DropdownMenuRadioItem value=''>Default session (Settings)</DropdownMenuRadioItem>
                 {bridges.map((b) => (
                   <DropdownMenuRadioItem key={sessionKey(b)} value={sessionKey(b)} title={`${b.cwd} · port ${b.port}`}>
-                    <span className='min-w-0 flex-1 truncate font-mono text-xs'>{b.project}</span>
+                    <span className='flex min-w-0 flex-1 flex-col'>
+                      <span className='truncate font-mono text-xs'>{b.project}</span>
+                      <SessionMeta bridge={b} />
+                    </span>
                     <AccountBadge account={b.account} />
                   </DropdownMenuRadioItem>
                 ))}
-                {target && !running && (
+                {target && several && (
+                  <DropdownMenuRadioItem value='several' title={target}>
+                    <span className='min-w-0 flex-1 truncate font-mono text-xs'>{sessionLabel(target, targetAccount)}</span>
+                    <span className='text-muted-foreground text-[10px]'>any · asks on send</span>
+                  </DropdownMenuRadioItem>
+                )}
+                {target && !running && !several && (
                   <DropdownMenuRadioItem value='missing' title={target}>
                     <span className={cn('min-w-0 flex-1 truncate font-mono text-xs')}>{sessionLabel(target, targetAccount)}</span>
                     <span className='text-muted-foreground text-[10px]'>not running</span>

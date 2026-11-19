@@ -9,12 +9,12 @@ Background research and the reasons for this design are in `docs/research.md`.
 | Path | Role |
 |------|------|
 | `packages/shared/src` | Wire contracts (`schema.ts`, zod), extension message types (`messages.ts`), Markdown builder (`markdown.ts`). Imported as TS source through the `@kalnote/shared` alias; no build step. |
-| `packages/bridge/src` | `index.ts` (MCP stdio server + channel + tools), `http.ts` (localhost ingress), `store.ts` (`<project>/.kalnote/batches`), `hook.ts` (UserPromptSubmit fallback), `cli.ts` (`token`, `init`). Built with tsup to `packages/bridge/dist`, all deps bundled. |
+| `packages/bridge/src` | `index.ts` (MCP stdio server + channel + tools), `http.ts` (localhost ingress), `store.ts` (one inbox per Claude session: `<project>/.kalnote/sessions/<sessionId>/`, owner.json with `CLAUDE_PID`; 0.3 `batches/` still read), `hook.ts` (UserPromptSubmit fallback), `cli.ts` (`token`, `init`). Built with tsup to `packages/bridge/dist`, all deps bundled. |
 | `apps/extension/src/components/ui` | shadcn components (Base UI flavour, `components.json` at the repo root). Use them as generated; restyle through theme tokens. |
 | `apps/extension/src/components/common` | Reusable **presentational** app components: props in, callbacks out, no `chrome.*`. |
 | `apps/extension/src/features/*` | Screens (notes / history / settings / review) composed from `common` + `ui`. |
 | `apps/extension/src/sidepanel` | `App.tsx` is the **only** place that talks to the service worker (`send()`); `splash/` is self-contained. |
-| `apps/extension/src/background` | Service worker: message router, the **only writer** of `chrome.storage`, capture + crop, bridge client. |
+| `apps/extension/src/background` | Service worker: message router, the **only writer** of storage (IndexedDB via `lib/db.ts` + `state.ts`; settings in `chrome.storage`), capture + crop, bridge client. Panels hear of writes on `BroadcastChannel('kalnote')`, pages via `NOTES_CHANGED`. |
 | `apps/extension/src/content` | Content script (vanilla TS, separate IIFE build): overlay in a closed shadow root, locator, text anchoring. Top frame from the manifest; iframes get it injected on demand (`ensureFrames`). `main-world.ts` is a third IIFE build (`--mode main`): the page-world error recorder, every frame, `document_start`. |
 | `packages/shared/src/{diff,sourcemap}.ts` | Import-free pure helpers (style diff, log folding, stack + source-map decoding), tested directly by Node: `npm run test:shared`. |
 | `apps/extension/dev` | `fixtures.html` (every UI state from `fixtures.json`) and `page.html` (capture test page). Never shipped. |
@@ -40,6 +40,8 @@ The root package (`kalnote-repo`) is private. The bridge is published to npm as 
 - **A channel write is not delivery.** Only `acknowledge_annotation_batch` moves a batch to `received`/`done`. Never show "Claude received it" on an HTTP 2xx.
 - **Hook script:** always exit 0 (exit 2 blocks the user's prompt), and keep `additionalContext` under 10k characters (send a file path beyond that).
 - **Extension pages:** no inline scripts (MV3 CSP), no remote fonts or scripts. Fonts come from `@fontsource-variable/*`.
+- **Sessions:** a batch belongs to one Claude session. Never let the hook (or anything else) read another session's inbox, and never guess between two matching sessions: `pickSession` reports `ambiguous` and the user picks.
+- **Storage:** notes, batches and projects are one IndexedDB record each; write them with the record helpers in `state.ts` inside `mutate()`, never whole arrays. Per-window (`active:<windowId>`) and per-tab (`tabProject:<tabId>`) state lives in `chrome.storage.session`. Content scripts can't open the extension's IndexedDB: they ask the worker (`GET_PAGE_NOTES`).
 - **Content script:** all injected UI lives in the shadow root. Detect our own UI with `composedPath()`. Never write base64 into `chrome.storage`; screenshots go to IndexedDB as Blobs.
 - **Async `onMessage` listeners** must `return true`.
 - **New message types:** update `packages/shared/src/messages.ts` and both the sender and the receiver.

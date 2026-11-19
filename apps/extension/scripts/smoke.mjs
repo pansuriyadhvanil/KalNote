@@ -18,6 +18,9 @@ const fx = JSON.parse(readFileSync(join(root, 'dev', 'fixtures.json'), 'utf8'));
 const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
 
 const charDham = { ...fx.page, url: 'https://example.com/packages/char-dham', title: 'Char Dham Yatra' };
+// Two Claude sessions in the same folder and account (0.4 bridges: session ids, branches).
+const twin = (port, sessionId, branch, startedAt) => ({ ...fx.bridges[0], version: '0.4.0', port, sessionId, branch, startedAt });
+const twins = [twin(8790, 'sess-main-0001', 'main', '2026-11-19T09:00:00Z'), twin(8791, 'sess-feat-0002', 'feature/pricing', '2026-11-19T10:30:00Z')];
 
 /** name → [fixture overrides, strings that must appear, buttons to click first (by text)] */
 const SCENARIOS = {
@@ -42,6 +45,8 @@ const SCENARIOS = {
     ['Review changes'],
   ],
   review_progress: [{}, ['2/3 checked · 1 sent back'], ['History']],
+  // Several sessions match: Send asks which, newest first, never guesses.
+  ambiguous_session: [{ bridges: twins }, ['Several sessions', 'Which Claude session?', 'feature/pricing', 'Remember for this project'], ['Select all', 'Send to Claude']],
   // Hovering anything with a title shows the coral tooltip instead of the browser's.
   tooltip: [{}, ['Live mode: send each note as soon as you save it'], [], 'button[aria-label="Live mode"]'],
 };
@@ -115,11 +120,12 @@ globalThis.chrome = {
   },
   storage: {
     local: { get: async () => ({}), set: async () => {} },
-    session: { get: async () => (data.active ? { active: data.active } : {}), set: async () => {}, remove: async () => {} },
+    // Each window's bar tracks its own batch (active:<windowId>); this panel is window 1.
+    session: { get: async () => (data.active ? { 'active:1': data.active } : {}), set: async () => {}, remove: async () => {} },
     onChanged: event(),
   },
   tabs: { onActivated: event(), onUpdated: event(), create: async () => {} },
-  windows: { onFocusChanged: event() },
+  windows: { onFocusChanged: event(), getCurrent: async () => ({ id: 1 }) },
 };
 
 dom.window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });

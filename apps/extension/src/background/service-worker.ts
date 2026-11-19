@@ -16,15 +16,21 @@ import {
   type NoteProject,
   type PanelRequest,
   type PanelResponse,
+  type PageNotes,
   type PanelState,
+  type SessionChoice,
   type ToContent,
 } from '@kalnote/shared/messages';
 import { blobToDataUrl, deleteShots, getShot, putShot, renameShot, sweepTmpShots } from '@/lib/shots';
-import { bridgeCaps, discover, fetchState, postBatch, resolveTarget, V3_FIELDS } from './bridge';
+import { bridgeCaps, discover, fetchState, postBatch, resolveTarget, targetOf, V3_FIELDS } from './bridge';
 import { captureCrop } from './capture';
 import { fileFromStack } from './source';
 import { currentFor, ensureCurrent, makeCurrent, makeProject, migrateDrafts } from './projects';
 import {
+  deleteDrafts,
+  deleteHistory,
+  deleteProject,
+  getBatch,
   getCurrentMap,
   getDrafts,
   getHistory,
@@ -33,14 +39,14 @@ import {
   getSettings,
   mutate,
   PanelError,
+  putDrafts,
+  putHistory,
+  putProjects,
+  setActive,
   setCurrentMap,
-  setDrafts,
-  setHistory,
-  setProjects,
   setMode,
   setSettings,
   takeFocus,
-  upsertHistory,
 } from './state';
 
 // MV3 re-runs this file every time the worker wakes, so setup lives at module scope.
@@ -49,8 +55,9 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => 
 const MAX_SHOT_CHARS = 1_380_000; // the bridge caps each data URL at 1.4M chars
 const ACTIVE_STATES = new Set(['accepted', 'injected', 'received']);
 
-async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+/** The active tab of the panel's own window (each window has its own panel); else of the last focused one. */
+async function activeTab(windowId?: number): Promise<chrome.tabs.Tab | undefined> {
+  const [tab] = await chrome.tabs.query(windowId === undefined ? { active: true, lastFocusedWindow: true } : { active: true, windowId });
   return tab;
 }
 
@@ -117,6 +124,22 @@ async function dropUnusedShots(ids: string[]) {
   await deleteShots([...gone, ...gone.map(afterShotKey)]);
 }
 
+/** origin + path: the page a note was made on, even after its query/hash moved on. */
+function pathOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin + u.pathname;
+  } catch {
+    return url;
+  }
+}
+
+/** Whether a bridge session (by id) is running right now. */
+async function sessionRunning(sessionId: string): Promise<boolean> {
+  const { bridges } = await discover((await getSettings()).token);
+  return bridges.some((b) => b.sessionId === sessionId);
+}
+
 const newAnnId = () => `ann_${crypto.randomUUID().slice(0, 13).replace('-', '')}`;
 
 /** A note by id: an unsent draft, else the newest sent copy in History. */
@@ -131,7 +154,7 @@ async function findNote(id: string): Promise<Draft | null> {
 }
 
 async function sentNote(batchId: string, annId: string): Promise<{ entry: HistoryEntry; note: Draft }> {
-  const entry = (await getHistory()).find((h) => h.batchId === batchId);
+  const entry = await getBatch(batchId);
   const note = entry?.annotations.find((a) => a.id === annId);
   if (!entry || !note) throw new PanelError('That note is no longer in History.');
   return { entry, note };
@@ -140,17 +163,22 @@ async function sentNote(batchId: string, annId: string): Promise<{ entry: Histor
 /** Read-modify-write of one history entry. */
 function patchHistory(batchId: string, fn: (h: HistoryEntry) => void) {
   return mutate(async () => {
-    const list = await getHistory();
-    const h = list.find((x) => x.batchId === batchId);
+    const h = await getBatch(batchId);
     if (!h) return;
     fn(h);
-    await setHistory(list);
+    await putHistory(h);
   });
+}
+
+/** Writes batches, then frees the shots of any pruned for space. */
+async function saveHistory(...entries: HistoryEntry[]) {
+  const pruned = await mutate(() => putHistory(...entries));
+  if (pruned.length) await dropUnusedShots(pruned);
 }
 
 async function toWire(drafts: Draft[], withShots: boolean, v3: boolean): Promise<Annotation[]> {
   return Promise.all(
-    drafts.map(async ({ hasShot, projectId: _p, ...full }) => {
+    drafts.map(async ({ hasShot, projectId: _p, rev: _r, ...full }) => {
       const a: Annotation = { ...full };
       if (!v3) for (const k of V3_FIELDS) delete a[k];
       if (!withShots || !hasShot) return a;
@@ -161,20 +189,28 @@ async function toWire(drafts: Draft[], withShots: boolean, v3: boolean): Promise
   );
 }
 
+type DeliverOpts = {
+  /** The window whose bar tracks this send (none: a background retry). */
+  windowId?: number;
+  /** The session the user picked when several matched. */
+  session?: SessionChoice;
+};
+
 /** Posts a history entry's notes. Resolves to the updated entry; failures are
  *  recorded on the entry (status `failed` + error kind), never thrown. */
-async function deliver(entry: HistoryEntry): Promise<HistoryEntry> {
+async function deliver(entry: HistoryEntry, opts: DeliverOpts = {}): Promise<HistoryEntry> {
   const settings = await getSettings();
   let next: HistoryEntry = { ...entry, status: 'sending', error: undefined, errorKind: undefined, updatedAt: new Date().toISOString() };
-  await upsertHistory(next);
-  await chrome.storage.session.set({ [KEYS.active]: entry.batchId });
+  await saveHistory(next);
+  await setActive(opts.windowId, entry.batchId);
 
   try {
     // A project with its own session sends there; others use the Settings default.
     const project = (await getProjects()).find((p) => p.id === entry.projectId);
     const projectName = project?.name ?? entry.projectName;
-    const target = await resolveTarget(settings, project?.targetCwd ? { cwd: project.targetCwd, account: project.targetAccount } : undefined);
-    next = { ...next, cwd: target.cwd, project: target.project, port: target.port, projectName };
+    const target = await resolveTarget(settings, targetOf(settings, project), opts.session?.sessionId);
+    if (opts.session?.remember && target.sessionId) await pinSession(project ?? null, target.sessionId);
+    next = { ...next, cwd: target.cwd, project: target.project, port: target.port, projectName, sessionId: target.sessionId };
     const caps = bridgeCaps(target);
     const batch: Batch = {
       schemaVersion: 1,
@@ -182,19 +218,32 @@ async function deliver(entry: HistoryEntry): Promise<HistoryEntry> {
       annotations: await toWire(entry.annotations, settings.screenshots, caps.v3),
       submittedAt: entry.submittedAt,
       ...(projectName && caps.project ? { project: projectName.slice(0, 200) } : {}),
+      // Only that session may take it: if another took its port meanwhile, it refuses.
+      ...(caps.v4 && target.sessionId ? { targetSessionId: target.sessionId } : {}),
     };
     const state = await postBatch(target.port, settings.token, batch);
     next = { ...next, status: state.status, summary: state.summary, updatedAt: new Date().toISOString() };
 
     // Accepted: the notes leave Drafts. Their shots stay for History/resend.
-    const sent = new Set(entry.annotations.map((a) => a.id));
-    await mutate(async () => setDrafts((await getDrafts()).filter((d) => !sent.has(d.id))));
+    await mutate(() => deleteDrafts(entry.annotations.map((a) => a.id)));
   } catch (err) {
     const e = err instanceof PanelError ? err : new PanelError(String((err as Error)?.message ?? err));
     next = { ...next, status: 'failed', error: e.message, errorKind: e.kind, updatedAt: new Date().toISOString() };
   }
-  await upsertHistory(next);
+  await saveHistory(next);
   return next;
+}
+
+/** "Remember for this project": later sends go straight to this session while it runs. */
+function pinSession(project: NoteProject | null, sessionId: string) {
+  return mutate(async () => {
+    if (project) {
+      const p = (await getProjects()).find((x) => x.id === project.id);
+      if (p) await putProjects([{ ...p, pinnedSession: sessionId }]);
+    } else {
+      await setSettings({ ...(await getSettings()), pinnedSession: sessionId });
+    }
+  });
 }
 
 function newEntry(annotations: Draft[], project?: Pick<NoteProject, 'id' | 'name'>): HistoryEntry {
@@ -221,7 +270,7 @@ async function projectOf(id: string): Promise<NoteProject> {
 async function handlePanel(msg: PanelRequest): Promise<unknown> {
   switch (msg.type) {
     case 'GET_STATE': {
-      const tab = await activeTab();
+      const tab = await activeTab(msg.windowId);
       const site = isSupportedUrl(tab?.url) ? siteOf(tab!.url!) : '';
       const [drafts, history, settings, mode, projects, current] = await Promise.all([
         getDrafts(),
@@ -229,7 +278,7 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
         getSettings(),
         tab?.id ? getMode(tab.id) : false,
         getProjects(),
-        currentFor(site),
+        currentFor(site, tab?.id),
       ]);
       const state: PanelState = {
         drafts,
@@ -249,23 +298,29 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
     }
 
     case 'SET_MODE':
-      return toggleMode(await activeTab(), msg.on);
+      return toggleMode(await activeTab(msg.windowId), msg.on);
 
     case 'UPDATE_DRAFT':
-      return mutate(async () =>
-        setDrafts((await getDrafts()).map((d) => (d.id === msg.id ? { ...d, note: msg.note.slice(0, 4000) } : d))),
-      );
+      return mutate(async () => {
+        const d = (await getDrafts()).find((x) => x.id === msg.id);
+        if (!d) throw new PanelError('That note was sent or deleted in another window.', 'conflict');
+        // Edited against an older version (another window saved in between): keep theirs.
+        if (msg.rev !== undefined && (d.rev ?? 0) !== msg.rev) {
+          throw new PanelError('This note changed in another window. Showing the latest; edit it again if needed.', 'conflict');
+        }
+        const next = { ...d, note: msg.note.slice(0, 4000), rev: (d.rev ?? 0) + 1 };
+        await putDrafts([next]);
+        return next;
+      });
 
-    case 'DELETE_DRAFTS': {
-      const ids = new Set(msg.ids);
-      await mutate(async () => setDrafts((await getDrafts()).filter((d) => !ids.has(d.id))));
+    case 'DELETE_DRAFTS':
+      await mutate(() => deleteDrafts(msg.ids));
       await dropUnusedShots(msg.ids);
       return null;
-    }
 
     case 'FOCUS_ANNOTATION': {
       const draft = await findNote(msg.id);
-      const tab = await activeTab();
+      const tab = await activeTab(msg.windowId);
       if (!draft || !tab?.id) return null;
       // Ask the page first rather than comparing URLs here: sites rewrite their
       // query/hash after load, and navigating to the page the tab is already
@@ -286,39 +341,53 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
       if (picked.length === 0) throw new PanelError('Nothing selected.');
       if (picked.length > 100) throw new PanelError('Send at most 100 notes at a time.', 'too_large');
       const project = (await getProjects()).find((p) => p.id === picked[0]!.projectId);
-      return deliver(newEntry(picked, project));
+      return deliver(newEntry(picked, project), { windowId: msg.windowId, session: msg.session });
     }
 
     case 'RESEND': {
-      const old = (await getHistory()).find((h) => h.batchId === msg.batchId);
+      const old = await getBatch(msg.batchId);
       if (!old) throw new PanelError('That batch is no longer in History.');
       const project = old.projectId ? { id: old.projectId, name: old.projectName ?? '' } : undefined;
-      return deliver(newEntry(old.annotations, project));
+      return deliver(newEntry(old.annotations, project), { windowId: msg.windowId, session: msg.session });
     }
 
     case 'RETRY': {
-      const old = (await getHistory()).find((h) => h.batchId === msg.batchId);
+      const old = await getBatch(msg.batchId);
       if (!old) throw new PanelError('That batch is no longer in History.');
-      return deliver(old);
+      return deliver(old, { windowId: msg.windowId, session: msg.session });
     }
 
     case 'REFRESH_BATCHES': {
       const { token } = await getSettings();
       const pending = (await getHistory()).filter((h) => ACTIVE_STATES.has(h.status));
-      const updates = await Promise.all(pending.map((h) => fetchState(h.cwd, h.port, token, h.batchId)));
+      if (!pending.length) return null;
+      // Which sessions run right now (also refreshes where their ports are).
+      const { bridges } = await discover(token);
+      const running = new Set(bridges.map((b) => b.sessionId).filter(Boolean));
+      const ended = pending.filter((h) => h.sessionId && !running.has(h.sessionId)).map((h) => h.batchId);
+      const updates = (await Promise.all(pending.map((h) => fetchState(h, token, h.batchId)))).filter((st) => !!st);
+      if (!updates.length && !ended.length) return null;
+      // Re-read inside mutate: a review mark or retry may have landed meanwhile.
       await mutate(async () => {
-        const list = await getHistory();
-        let changed = false;
-        for (const s of updates) {
-          const h = s && list.find((x) => x.batchId === s.batchId);
-          if (h && s && (h.status !== s.status || h.summary !== s.summary)) {
-            h.status = s.status;
-            h.summary = s.summary;
-            h.updatedAt = s.updatedAt;
-            changed = true;
+        const next: HistoryEntry[] = [];
+        for (const st of updates) {
+          const h = await getBatch(st.batchId);
+          if (h && (h.status !== st.status || h.summary !== st.summary)) next.push({ ...h, status: st.status, summary: st.summary, updatedAt: st.updatedAt });
+        }
+        // Its session closed before finishing: say so instead of "waiting" forever.
+        for (const id of ended) {
+          const h = await getBatch(id);
+          if (h && ACTIVE_STATES.has(h.status)) {
+            next.push({
+              ...h,
+              status: 'failed',
+              error: 'That Claude Code session ended before finishing these notes. Retry sends them to the one running now.',
+              errorKind: 'bridge_offline',
+              updatedAt: new Date().toISOString(),
+            });
           }
         }
-        if (changed) await setHistory(list);
+        if (next.length) await putHistory(...next);
       });
       return null;
     }
@@ -336,7 +405,7 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
     case 'TEST_CONNECTION': {
       const settings = await getSettings();
       try {
-        const b = await resolveTarget(settings);
+        const b = await resolveTarget(settings, targetOf(settings));
         return { ok: true, message: `Connected to ${b.project} (${b.cwd}) on port ${b.port}.` };
       } catch (err) {
         return { ok: false, message: (err as Error).message };
@@ -349,14 +418,14 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
         // `auto`: today's automatic project for the site, if it doesn't exist yet.
         const today = msg.auto ? projects.find((x) => x.auto && x.site === msg.site && x.day === localDay()) : undefined;
         const p = today ?? makeProject(msg.site, msg.name, !!msg.auto);
-        if (!today) await setProjects([...projects, p]);
-        await makeCurrent(p);
+        if (!today) await putProjects([p]);
+        await makeCurrent(p, msg.tabId);
         return p;
       });
 
     case 'SELECT_PROJECT':
       return mutate(async () => {
-        await makeCurrent(await projectOf(msg.id));
+        await makeCurrent(await projectOf(msg.id), msg.tabId);
         return null;
       });
 
@@ -364,15 +433,16 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
       return mutate(async () => {
         const name = msg.name.trim().slice(0, 200);
         if (!name) throw new PanelError('Give the project a name.');
-        await setProjects((await getProjects()).map((p) => (p.id === msg.id ? { ...p, name } : p)));
+        await putProjects([{ ...(await projectOf(msg.id)), name }]);
         return null;
       });
 
     case 'SET_PROJECT_TARGET':
       return mutate(async () => {
-        await setProjects(
-          (await getProjects()).map((p) => (p.id === msg.id ? { ...p, targetCwd: msg.targetCwd, targetAccount: msg.targetAccount } : p)),
-        );
+        // A new destination replaces any pinned session (it was for the old one).
+        await putProjects([
+          { ...(await projectOf(msg.id)), targetCwd: msg.targetCwd, targetAccount: msg.targetAccount, pinnedSession: msg.pinnedSession ?? null },
+        ]);
         return null;
       });
 
@@ -380,17 +450,16 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
       return mutate(async () => {
         await projectOf(msg.projectId);
         const ids = new Set(msg.ids);
-        await setDrafts((await getDrafts()).map((d) => (ids.has(d.id) ? { ...d, projectId: msg.projectId } : d)));
+        await putDrafts((await getDrafts()).filter((d) => ids.has(d.id)).map((d) => ({ ...d, projectId: msg.projectId, rev: (d.rev ?? 0) + 1 })));
         return null;
       });
 
     case 'DELETE_PROJECT': {
       let removed: string[] = [];
       await mutate(async () => {
-        const drafts = await getDrafts();
-        removed = drafts.filter((d) => d.projectId === msg.id).map((d) => d.id);
-        await setDrafts(drafts.filter((d) => d.projectId !== msg.id));
-        await setProjects((await getProjects()).filter((p) => p.id !== msg.id));
+        removed = (await getDrafts()).filter((d) => d.projectId === msg.id).map((d) => d.id);
+        await deleteDrafts(removed);
+        await deleteProject(msg.id);
         const map = await getCurrentMap();
         await setCurrentMap(Object.fromEntries(Object.entries(map).filter(([, v]) => v.id !== msg.id)));
       });
@@ -399,25 +468,17 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
     }
 
     case 'DELETE_HISTORY': {
-      const ids = new Set(msg.batchIds);
-      let removed: string[] = [];
-      await mutate(async () => {
-        const list = await getHistory();
-        removed = list.filter((h) => ids.has(h.batchId)).flatMap((h) => h.annotations.map((a) => a.id));
-        await setHistory(list.filter((h) => !ids.has(h.batchId)));
-      });
+      const removed = await mutate(() => deleteHistory(msg.batchIds));
       await dropUnusedShots(removed);
       return null;
     }
 
     case 'SET_ACTIVE':
-      return msg.batchId
-        ? chrome.storage.session.set({ [KEYS.active]: msg.batchId })
-        : chrome.storage.session.remove(KEYS.active);
+      return setActive(msg.windowId, msg.batchId);
 
     case 'RECHECK': {
       const { note } = await sentNote(msg.batchId, msg.annId);
-      const tab = await activeTab();
+      const tab = await activeTab(msg.windowId);
       if (!tab?.id || !isSupportedUrl(tab.url)) return { status: 'locked_page' } satisfies RecheckResult;
       const res = await toContent<LocateResponse>(tab.id, { type: 'LOCATE', id: note.id }, await frameFor(tab.id, note)).catch(() => undefined);
       if (!res?.found) {
@@ -462,7 +523,12 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
         },
       };
       const project = entry.projectId ? { id: entry.projectId, name: entry.projectName ?? '' } : undefined;
-      const sent = await deliver(newEntry([draft], project));
+      // Same session the original went to, while it's still running; else wherever the project sends now.
+      const running = entry.sessionId ? await sessionRunning(entry.sessionId) : false;
+      const sent = await deliver(newEntry([draft], project), {
+        windowId: msg.windowId,
+        ...(running ? { session: { sessionId: entry.sessionId!, remember: false } } : {}),
+      });
       await patchHistory(entry.batchId, (h) => {
         h.review = { ...h.review, [prev.id]: 'again' };
         h.followUps = { ...h.followUps, [prev.id]: sent.batchId };
@@ -580,7 +646,7 @@ async function handleContent(msg: ContentRequest, tab: chrome.tabs.Tab, frameId 
       const saved = await mutate(async () => {
         const input = { ...msg.draft, ...where };
         // Filed into the site's current project; the first note of the day creates it.
-        const project = await ensureCurrent(siteOf(input.pageUrl));
+        const project = await ensureCurrent(siteOf(input.pageUrl), tabId);
         const draft: Draft = {
           ...input,
           note: msg.draft.note.trim().slice(0, 4000),
@@ -589,13 +655,27 @@ async function handleContent(msg: ContentRequest, tab: chrome.tabs.Tab, frameId 
           projectId: project.id,
           createdAt: new Date().toISOString(),
         };
-        await setDrafts([...(await getDrafts()), draft]);
+        await putDrafts([draft]);
         return { draft, project };
       });
       // Live mode: straight to Claude. A failed send leaves the note in Drafts
       // and shows on the bar like any other (deliver records it, never throws).
-      if ((await getSettings()).autoSend) void deliver(newEntry([saved.draft], saved.project));
+      if ((await getSettings()).autoSend) void deliver(newEntry([saved.draft], saved.project), { windowId: tab.windowId });
       return saved.draft;
+    }
+
+    case 'GET_PAGE_NOTES': {
+      // The top frame asks about its own URL; an iframe's notes are filed under the tab's page.
+      const key = pathOf(frameId === 0 ? msg.href : (tab.url ?? msg.href));
+      const site = siteOf(tab.url ?? msg.href);
+      const [drafts, history, current] = await Promise.all([getDrafts(), getHistory(), currentFor(site, tabId)]);
+      const sentAll = history.flatMap((h) => h.annotations);
+      const here = (d: Draft) => pathOf(d.pageUrl) === key;
+      // Earlier notes (unsent and sent) of the project a new note here goes into, newest first.
+      const suggestions = current.projectId
+        ? [...new Set([...drafts, ...sentAll].filter((d) => d.projectId === current.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => d.note.trim()))]
+        : [];
+      return { drafts: drafts.filter(here), sent: sentAll.filter(here), suggestions } satisfies PageNotes;
     }
 
     case 'MODE_OFF':
@@ -625,7 +705,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  void chrome.storage.session.remove([KEYS.mode(tabId), KEYS.focus(tabId), KEYS.frames(tabId)]);
+  void chrome.storage.session.remove([KEYS.mode(tabId), KEYS.focus(tabId), KEYS.frames(tabId), KEYS.tabProject(tabId)]);
 });
 
 // A new page load gets new frames: forget the old frameId → URL map.

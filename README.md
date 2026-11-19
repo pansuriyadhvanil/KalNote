@@ -56,7 +56,18 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
 4. Select notes (one page or several) and click **Send to Claude**. The bar then tracks the batch; **History** keeps every batch, with *Copy as Markdown* and *Send again*.
 5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small KalNote / Kalki Solutions signature. Copy works even when Claude Code isn't running.
 
-Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the default session in **Settings**.
+### Several Claude sessions, tabs and windows (0.4)
+
+Needs bridge 0.4.0 or later for the session parts.
+
+- **Every Claude session has its own inbox** (`.kalnote/sessions/<id>/`). Notes sent to one session never reach another, even two sessions in the same folder. That includes the prompt-hook fallback, which only delivers the batches of its own session.
+- **Two sessions in the same folder and account:** Send asks which one, showing branch and start time. **Remember for this project** sticks with that session while it runs; when it ends, KalNote asks again. Picking one of two in **Settings** or the project's **Send notes to** pins it too.
+- **Each window has its own bar,** so a send in one window doesn't take over another's. **Each tab files notes into its own project,** so two tabs on the same site can work on different projects.
+- **Editing the same note in two windows** doesn't silently lose an edit: the later save is refused with a notice, and the panel shows the latest text.
+- **A session that closes mid-batch** turns the batch into *failed* with **Retry** (to the session running now), instead of *waiting* forever.
+- Notes, sent batches and projects live in IndexedDB. 0.3 data is moved there once on first start, and the old copy is kept.
+
+Each session's bridge listens on a port in 8790–8799. Choose the default session in **Settings**.
 
 ### Faster loops (0.3)
 
@@ -88,6 +99,8 @@ Notes are filed into projects, shown one at a time with the picker at the top of
 | Sent, but it stays **waiting for Claude** | The channel didn't register: the flag is missing, org policy blocks it, or it's a runtime issue. Type any prompt in Claude Code and the hook attaches the batch. If you're on the v2 MCP runtime, try `"env": { "MCP_PROTOCOL_NEGOTIATION": "legacy" }` in `.claude/settings.json`. |
 | **Token rejected** | Paste the output of `node packages/bridge/dist/cli.js token` (or `npm run token`) into Settings. |
 | Panel says it can't annotate the page | Chrome blocks extensions on `chrome://` pages, the Web Store and the PDF viewer. For `file://` pages, enable *Allow access to file URLs* on the extension card. |
+| Send asks "Which Claude session?" every time | Two sessions run in that folder with the same account. Tick **Remember for this project**, or pick one in the project's **Send notes to**. |
+| Notes sent with channels off never arrive | The prompt hook delivers only the batches of its own session. If `CLAUDE_PID` isn't set where the hook runs, it delivers only while that is the only session in the folder (check the bridge's stderr). |
 | Debug the bridge | `claude --debug --dangerously-load-development-channels server:kalnote`, then read `~/.claude/debug/<session-id>.txt`. The bridge logs only to stderr. |
 
 Batches, Markdown and screenshots are stored in `<project>/.kalnote/batches/` (git-ignored automatically).

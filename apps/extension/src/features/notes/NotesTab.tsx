@@ -57,7 +57,7 @@ export type NotesTabProps = {
   bridges: Bridge[];
   onToggleMode: () => void;
   onFocus: (id: string) => void;
-  onUpdate: (id: string, note: string) => void;
+  onUpdate: (id: string, note: string, rev?: number) => void;
   onDelete: (ids: string[]) => void;
   onSend: (ids: string[]) => void;
   /** Copies notes as signed Markdown; rejects if the clipboard write fails. */
@@ -72,7 +72,7 @@ export type NotesTabProps = {
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
-  onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
+  onSetProjectTarget: (id: string, cwd: string | null, account: string | null, pinned?: string | null) => void;
   /** Fixtures only: start with these selected / this filter / this dialog open. */
   initialSelected?: string[];
   initialFilter?: Filter;
@@ -159,7 +159,7 @@ export function NotesTab(p: NotesTabProps) {
           if (n) setDialog({ kind: 'delete', project: p.project, count: n });
           else p.onDeleteProject(p.project.id);
         }}
-        onSetTarget={(cwd, account) => p.project && p.onSetProjectTarget(p.project.id, cwd, account)}
+        onSetTarget={(cwd, account, pinned) => p.project && p.onSetProjectTarget(p.project.id, cwd, account, pinned)}
       />
       <ProjectDialog
         state={dialog}
@@ -319,7 +319,7 @@ export function NotesTab(p: NotesTabProps) {
                     loadShot={p.loadShot}
                     onSelect={(on) => setMany([d.id], on)}
                     onFocus={() => p.onFocus(d.id)}
-                    onUpdate={(note) => p.onUpdate(d.id, note)}
+                    onUpdate={(note, rev) => p.onUpdate(d.id, note, rev)}
                     onDelete={() => p.onDelete([d.id])}
                     onCopy={() => p.onCopy([d.id])}
                   />

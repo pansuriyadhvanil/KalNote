@@ -3,18 +3,14 @@ import {
   DEFAULT_SETTINGS,
   KEYS,
   pageKey,
-  pickCurrent,
-  siteOf,
   type Settings,
   type CaptureResponse,
   type ContentRequest,
   type CsReadyResponse,
-  type CurrentMap,
   type Draft,
   type FocusResponse,
-  type HistoryEntry,
   type LocateResponse,
-  type NoteProject,
+  type PageNotes,
   type PanelResponse,
   type SourceHintResponse,
   type ToContent,
@@ -45,13 +41,36 @@ async function ask<T>(msg: ContentRequest): Promise<T> {
 }
 
 let page = pageKey(location.href);
+/** This page's unsent notes, its sent ones (focus / Review), and what the composer completes from. */
 let all: Draft[] = [];
-// For note suggestions: sent notes, and which project new notes here go into.
-let sent: HistoryEntry[] = [];
-let projects: NoteProject[] = [];
-let currentMap: CurrentMap = {};
+let sentHere: Draft[] = [];
+let suggest: string[] = [];
 let settings: Settings = DEFAULT_SETTINGS;
 const readSettings = (v: unknown) => ({ ...DEFAULT_SETTINGS, ...((v as Partial<Settings> | undefined) ?? {}) });
+const settingsReady = chrome.storage.local
+  .get(KEYS.settings)
+  .then((r) => (settings = readSettings(r[KEYS.settings])))
+  .catch(() => {});
+
+/**
+ * Notes live in the extension's IndexedDB, which a content script can't open:
+ * the worker hands over this page's. Loaded on first need (annotating, a
+ * focus, a review), then refreshed when the worker says this page changed
+ * (NOTES_CHANGED) or the route does. Pages nobody annotates never ask.
+ */
+let notesLoaded: Promise<void> | null = null;
+function loadNotes(): Promise<void> {
+  notesLoaded = ask<PageNotes>({ type: 'GET_PAGE_NOTES', href: location.href })
+    .then((r) => {
+      all = r.drafts;
+      sentHere = r.sent;
+      suggest = r.suggestions;
+      showDrafts();
+    })
+    .catch(() => {});
+  return notesLoaded;
+}
+const notes = () => notesLoaded ?? loadNotes();
 
 /** What the page-world recorder (main-world.ts) has buffered, folded for the wire. */
 function pageLogs(): FoldedLog[] {
@@ -146,7 +165,7 @@ const overlay = new Overlay({
     }
   },
   save: (draft, shotId) => ask<Draft>({ type: 'ANNOTATION_CREATED', draft, shotId }),
-  suggestions: () => suggestions(),
+  suggestions: () => suggest,
   logs: pageLogs,
   autoSend: () => settings.autoSend,
   exit: () => {
@@ -157,16 +176,6 @@ const overlay = new Overlay({
 
 const showDrafts = () => overlay.setDrafts(all.filter((d) => mine(d)));
 
-// A FOCUS can arrive right after the SW injects us, before drafts have loaded.
-const ready = (async () => {
-  const r = await chrome.storage.local.get([KEYS.drafts, KEYS.history, KEYS.projects, KEYS.currentProject, KEYS.settings]);
-  settings = readSettings(r[KEYS.settings]);
-  all = (r[KEYS.drafts] as Draft[] | undefined) ?? [];
-  sent = (r[KEYS.history] as HistoryEntry[] | undefined) ?? [];
-  projects = (r[KEYS.projects] as NoteProject[] | undefined) ?? [];
-  currentMap = (r[KEYS.currentProject] as CurrentMap | undefined) ?? {};
-  showDrafts();
-})();
 
 const samePath = (a: string, b: string) => {
   try {
@@ -180,9 +189,9 @@ const samePath = (a: string, b: string) => {
 
 /** A note by id, unsent or sent, if it was made on this page (in this frame). */
 async function noteHere(id: string): Promise<Draft | null> {
-  await ready;
   onRoute(); // in case the URL changed without an event we listen to
-  const d = all.find((x) => x.id === id) ?? sent.flatMap((h) => h.annotations).find((x) => x.id === id);
+  await notes();
+  const d = all.find((x) => x.id === id) ?? sentHere.find((x) => x.id === id);
   if (!d || (!isTop && !d.frameUrl) || (isTop && d.frameUrl)) return null;
   // Sites rewrite their query/hash after load (tracking params, locale, anchors):
   // same path with the target actually present still counts as this page.
@@ -220,34 +229,19 @@ const onMessage = (msg: ToContent, _sender: chrome.runtime.MessageSender, reply:
     locate(msg.id).then(reply, () => reply({ found: false, shotId: null } satisfies LocateResponse));
     return true; // async reply
   }
-  if (msg.type === 'SET_MODE') overlay.setMode(msg.on);
+  if (msg.type === 'NOTES_CHANGED' && notesLoaded) void loadNotes();
+  if (msg.type === 'SET_MODE') {
+    overlay.setMode(msg.on);
+    if (msg.on) void notes();
+  }
   reply({ ok: true });
   return false;
 };
 
+/** Settings stay in chrome.storage (small, and readable from here). */
 const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-  if (area !== 'local') return;
-  if (KEYS.settings in changes) settings = readSettings(changes[KEYS.settings]!.newValue);
-  if (KEYS.history in changes) sent = (changes[KEYS.history]!.newValue as HistoryEntry[] | undefined) ?? [];
-  if (KEYS.projects in changes) projects = (changes[KEYS.projects]!.newValue as NoteProject[] | undefined) ?? [];
-  if (KEYS.currentProject in changes) currentMap = (changes[KEYS.currentProject]!.newValue as CurrentMap | undefined) ?? {};
-  if (KEYS.drafts in changes) {
-    all = (changes[KEYS.drafts]!.newValue as Draft[] | undefined) ?? [];
-    showDrafts();
-  }
+  if (area === 'local' && KEYS.settings in changes) settings = readSettings(changes[KEYS.settings]!.newValue);
 };
-
-/** Earlier notes (unsent and sent) from the project a new note here would be
- *  filed into, newest first: what the composer completes from. */
-function suggestions(): string[] {
-  const project = pickCurrent(siteOf(location.href), projects, currentMap);
-  if (!project) return []; // first note of the day: nothing to complete from yet
-  const notes = [...all, ...sent.flatMap((h) => h.annotations)]
-    .filter((d) => d.projectId === project.id)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .map((d) => d.note.trim());
-  return [...new Set(notes)];
-}
 
 // SPA navigations (pushState/replaceState/back) without a page load.
 const nav = (window as { navigation?: EventTarget }).navigation;
@@ -257,6 +251,7 @@ const onRoute = () => {
   page = next;
   overlay.pageChanged();
   showDrafts();
+  if (notesLoaded) void loadNotes(); // another route, other notes
 };
 
 function teardown() {
@@ -281,9 +276,12 @@ window.addEventListener('popstate', onRoute);
 window.addEventListener('message', onFrameAsk);
 
 void (async () => {
-  await ready;
+  await settingsReady;
   const { mode, focusId } = await ask<CsReadyResponse>({ type: 'CS_READY' });
-  if (mode) overlay.setMode(true);
+  if (mode) {
+    overlay.setMode(true);
+    void notes();
+  }
   if (focusId) {
     // Give client-rendered pages a moment to draw the target.
     setTimeout(() => void focus(focusId), document.readyState === 'complete' ? 300 : 1200);

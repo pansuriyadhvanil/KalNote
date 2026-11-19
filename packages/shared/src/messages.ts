@@ -3,12 +3,17 @@ import type { Annotation, BatchStatus, BridgeHealth, Rect, SourceHint } from './
 /** Extension-internal contracts (types only, so importing them pulls no zod
  *  into the side panel or content script). */
 
-/** An annotation as stored in chrome.storage: screenshot lives in IndexedDB.
- *  `projectId` is extension-only and never goes on the wire. */
-export type Draft = Omit<Annotation, 'screenshot'> & { hasShot: boolean; projectId: string };
+/** An annotation as stored in IndexedDB (`notes`; its screenshot in `shots`).
+ *  `projectId` and `rev` are extension-only and never go on the wire. */
+export type Draft = Omit<Annotation, 'screenshot'> & {
+  hasShot: boolean;
+  projectId: string;
+  /** Bumped on every edit: an edit made against an older rev is refused ('conflict'). */
+  rev?: number;
+};
 
 /** What the content script builds before the SW adds id/screenshot/project. */
-export type DraftInput = Omit<Draft, 'id' | 'hasShot' | 'createdAt' | 'projectId'>;
+export type DraftInput = Omit<Draft, 'id' | 'hasShot' | 'createdAt' | 'projectId' | 'rev'>;
 
 /**
  * A KalNote project: a folder of notes. Each site gets one automatically per
@@ -28,6 +33,9 @@ export type NoteProject = {
   targetCwd: string | null;
   /** Its Claude account; null/missing: any account in that folder. */
   targetAccount?: string | null;
+  /** One session to stick with when several run in that folder (bridge sessionId).
+   *  If it isn't running, folder + account applies again. */
+  pinnedSession?: string | null;
   createdAt: string;
 };
 
@@ -44,6 +52,8 @@ export type HistoryStatus = 'sending' | BatchStatus | 'failed';
 
 export type HistoryEntry = {
   batchId: string;
+  /** The bridge session it went to (0.4+): status is read from that session, wherever its port is now. */
+  sessionId?: string;
   cwd: string;
   project: string;
   port: number;
@@ -80,6 +90,8 @@ export type Settings = {
   targetCwd: string | null;
   /** …and Claude account (two sessions can share a folder). null: any account. */
   targetAccount: string | null;
+  /** One default session to stick with when several run in that folder. */
+  pinnedSession?: string | null;
   screenshots: boolean;
   /** Attach the console errors and failed requests the page logged before each note. */
   logs: boolean;
@@ -116,37 +128,49 @@ export type ErrorKind =
   | 'bad_token'
   | 'no_bridge_selected'
   | 'too_large'
+  /** Several Claude sessions match where the notes should go: the user picks one. */
+  | 'ambiguous_session'
+  /** The note changed in another window since this one read it. */
+  | 'conflict'
   | 'generic';
 
 export type PanelResponse<T> = { ok: true; data: T } | { ok: false; error: string; kind: ErrorKind };
 
 /** Side panel → service worker. */
 export type PanelRequest =
-  | { type: 'GET_STATE' }
-  | { type: 'SET_MODE'; on: boolean }
-  | { type: 'UPDATE_DRAFT'; id: string; note: string }
+  // `windowId`: the panel's own window (its active tab is the one it shows and acts on).
+  | { type: 'GET_STATE'; windowId?: number }
+  | { type: 'SET_MODE'; on: boolean; windowId?: number }
+  /** `rev`: the version the panel edited; an older one is refused ('conflict'). */
+  | { type: 'UPDATE_DRAFT'; id: string; note: string; rev?: number }
   | { type: 'DELETE_DRAFTS'; ids: string[] }
-  | { type: 'FOCUS_ANNOTATION'; id: string } // a draft or a sent note
-  | { type: 'SEND_BATCH'; ids: string[] }
-  | { type: 'RESEND'; batchId: string } // new batchId, same notes
-  | { type: 'RETRY'; batchId: string } // same batchId (idempotent on the bridge)
+  | { type: 'FOCUS_ANNOTATION'; id: string; windowId?: number } // a draft or a sent note
+  // Sends: `windowId` is the window whose bar tracks it. `session` is the one the user
+  // picked when several matched; `remember` pins it on the notes' project.
+  | { type: 'SEND_BATCH'; ids: string[]; windowId?: number; session?: SessionChoice }
+  | { type: 'RESEND'; batchId: string; windowId?: number; session?: SessionChoice } // new batchId, same notes
+  | { type: 'RETRY'; batchId: string; windowId?: number; session?: SessionChoice } // same batchId (idempotent on the bridge)
   | { type: 'REFRESH_BATCHES' }
   | { type: 'DISCOVER_BRIDGES' }
   | { type: 'SAVE_SETTINGS'; settings: Partial<Settings> }
   | { type: 'TEST_CONNECTION' }
   | { type: 'DELETE_HISTORY'; batchIds: string[] }
-  | { type: 'SET_ACTIVE'; batchId: string | null }
-  | { type: 'CREATE_PROJECT'; site: string; name: string; auto?: boolean } // becomes the site's current project
-  | { type: 'SELECT_PROJECT'; id: string }
+  | { type: 'SET_ACTIVE'; batchId: string | null; windowId: number }
+  // `tabId`: the tab whose new notes go into it (other tabs on the site keep theirs).
+  | { type: 'CREATE_PROJECT'; site: string; name: string; auto?: boolean; tabId?: number | null }
+  | { type: 'SELECT_PROJECT'; id: string; tabId?: number | null }
   | { type: 'RENAME_PROJECT'; id: string; name: string }
   | { type: 'DELETE_PROJECT'; id: string } // and its notes
   | { type: 'MOVE_DRAFTS'; ids: string[]; projectId: string }
-  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null; targetAccount: string | null }
+  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null; targetAccount: string | null; pinnedSession?: string | null }
   /** Capture the "after" crop of a sent note (Review). */
-  | { type: 'RECHECK'; batchId: string; annId: string }
+  | { type: 'RECHECK'; batchId: string; annId: string; windowId?: number }
   | { type: 'SET_REVIEW'; batchId: string; annId: string; verdict: ReviewVerdict | null }
   /** "Still wrong": send the note again with what's wrong and the after crop. */
-  | { type: 'FOLLOW_UP'; batchId: string; annId: string; note: string };
+  | { type: 'FOLLOW_UP'; batchId: string; annId: string; note: string; windowId?: number };
+
+/** The session a send goes to when several match, and whether the project keeps it. */
+export type SessionChoice = { sessionId: string; remember: boolean };
 
 export type RecheckResult = { status: 'captured' | 'not_found' | 'other_page' | 'locked_page' };
 
@@ -159,7 +183,12 @@ export type ContentRequest =
   | { type: 'CAPTURE'; rect: Rect; viewport: { w: number; h: number }; force?: boolean }
   | { type: 'SOURCE_HINT' }
   | { type: 'ANNOTATION_CREATED'; draft: DraftInput; shotId: string | null }
+  /** The notes this page (frame) shows pins for, and what the composer completes from. */
+  | { type: 'GET_PAGE_NOTES'; href: string }
   | { type: 'MODE_OFF' };
+
+/** Reply to GET_PAGE_NOTES: notes on the same origin + path (the page narrows them further). */
+export type PageNotes = { drafts: Draft[]; sent: Draft[]; suggestions: string[] };
 
 export type CsReadyResponse = { mode: boolean; focusId: string | null };
 /** The crop is parked in IndexedDB under a temp key until the note is saved. */
@@ -170,30 +199,35 @@ export type FocusResponse = { found: boolean };
 /** Reply to LOCATE: a temp crop of the note's target now, or why not. */
 export type LocateResponse = { shotId: string | null; found: boolean };
 
-/** Service worker → content script. Drafts reach the page via storage.onChanged. */
+/** Service worker → content script. */
 export type ToContent =
   | { type: 'PING' }
+  /** Notes or sent batches on this page changed: ask GET_PAGE_NOTES again. */
+  | { type: 'NOTES_CHANGED' }
   | { type: 'SET_MODE'; on: boolean }
   | { type: 'FOCUS'; id: string }
   /** Find a note's target (draft or sent), scroll to it and crop it. */
   | { type: 'LOCATE'; id: string };
 
-/** Storage keys (chrome.storage.local unless noted). */
+/** Storage keys (chrome.storage.local unless noted). Notes, sent batches and
+ *  projects are in IndexedDB since 0.4 (apps/extension/src/lib/db.ts). */
 export const KEYS = {
-  drafts: 'drafts',
-  history: 'history',
   settings: 'settings',
-  projects: 'projects',
-  /** site → { id, day }: the project the site's new notes go to that day. */
+  /** site → { id, day }: the project a site's new notes go to that day, for tabs that haven't picked one. */
   currentProject: 'currentProject',
-  /** chrome.storage.session: the batch the Notes bar is tracking. */
-  active: 'active',
+  /** chrome.storage.session, per window: the batch that window's bar is tracking. */
+  active: (windowId: number) => `active:${windowId}`,
+  /** chrome.storage.session, per tab: the project this tab's new notes go into. */
+  tabProject: (tabId: number) => `tabProject:${tabId}`,
   /** chrome.storage.session, per tab. */
   mode: (tabId: number) => `mode:${tabId}`,
   focus: (tabId: number) => `focus:${tabId}`,
   /** chrome.storage.session, per tab: frameId → page key of each iframe running the content script. */
   frames: (tabId: number) => `frames:${tabId}`,
 } as const;
+
+/** 0.3's chrome.storage.local arrays: read once by the migration, kept until a later version. */
+export const LEGACY_KEYS = { drafts: 'drafts', history: 'history', projects: 'projects' } as const;
 
 /** The page a draft belongs to: origin + path + query, plus the hash only for
  *  hash routers (`#/…`). Used by the SW, the panel and the content script. */
@@ -270,12 +304,3 @@ export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).po
 
 /** "kalnote · personal": how a chosen session is named in messages. */
 export const sessionLabel = (cwd: string, account?: string | null) => `${folderName(cwd)}${account ? ` · ${account}` : ''}`;
-
-/**
- * Whether a running bridge is the session the user chose. The folder must
- * match; the account too when one was chosen (bridges before 0.2.1 don't
- * report one and count as "default").
- */
-export function isChosenSession(b: Bridge, cwd: string | null, account: string | null | undefined): boolean {
-  return !!cwd && b.cwd === cwd && (!account || (b.account ?? 'default') === account);
-}

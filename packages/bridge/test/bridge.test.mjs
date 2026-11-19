@@ -43,6 +43,9 @@ function http(method, path, { headers = {}, body, host, to = port } = {}) {
       {
         host: '127.0.0.1',
         port: to,
+        // A fresh connection each time: Node's client keeps sockets alive, and a
+        // request on one the bridge just closed after 5 s idle fails with ECONNRESET.
+        agent: false,
         method,
         path,
         // undefined drops a header (e.g. Origin, which Chrome may omit on extension GETs)

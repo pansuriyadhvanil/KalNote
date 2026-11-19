@@ -119,7 +119,7 @@ export function SelectionBar({
                 </Button>
               ) : (
                 <Button size='sm' variant='outline' onClick={() => onRetry(active.batchId)}>
-                  Retry
+                  {active.errorKind === 'ambiguous_session' ? 'Choose session' : 'Retry'}
                 </Button>
               )}
               <DismissButton onClick={onDismiss} />

@@ -2,7 +2,8 @@ import type { Bridge } from '@kalnote/shared/messages';
 import { cn } from '@/lib/utils';
 
 /** `session_offline`: the viewed project has its own Claude Code session and it isn't running. */
-export type BridgeState = 'scanning' | 'online' | 'offline' | 'bad_token' | 'no_token' | 'choose' | 'session_offline';
+/** `ambiguous`: several sessions run where the notes go; Send asks which. */
+export type BridgeState = 'scanning' | 'online' | 'offline' | 'bad_token' | 'no_token' | 'choose' | 'session_offline' | 'ambiguous';
 
 const LABEL: Record<BridgeState, string> = {
   scanning: 'Looking for Claude Code…',
@@ -12,6 +13,7 @@ const LABEL: Record<BridgeState, string> = {
   no_token: 'Not paired',
   choose: 'Choose a session',
   session_offline: 'Session not running',
+  ambiguous: 'Several sessions',
 };
 
 const DOT: Record<BridgeState, string> = {
@@ -22,6 +24,7 @@ const DOT: Record<BridgeState, string> = {
   no_token: 'bg-gold',
   choose: 'bg-gold',
   session_offline: 'bg-muted-foreground/50',
+  ambiguous: 'bg-mint ring-2 ring-mint/30',
 };
 
 /** Header pill: connection dot + target session. Clicking opens Settings. */

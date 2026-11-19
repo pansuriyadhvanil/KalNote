@@ -6,24 +6,10 @@
  * Keys: annotation id, or `tmp:<random>` for a crop whose note is still being
  * written (renamed on save, swept after an hour if abandoned).
  */
-const DB = 'kalnote';
+import { db } from './db';
+
 const STORE = 'shots';
 type Row = { blob: Blob; at: number };
-
-let dbp: Promise<IDBDatabase> | null = null;
-
-function db(): Promise<IDBDatabase> {
-  dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => {
-      dbp = null;
-      reject(req.error);
-    };
-  });
-  return dbp;
-}
 
 async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
   const d = await db();

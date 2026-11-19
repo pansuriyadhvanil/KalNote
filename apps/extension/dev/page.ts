@@ -75,8 +75,13 @@ const reply = (data: unknown) => Promise.resolve({ ok: true, data });
           store.drafts = [...(store.drafts as Draft[]), draft];
           console.log('[harness] draft', draft);
           log(`saved ${draft.kind} note: ${draft.note}`);
-          storageListeners.forEach((l) => l({ drafts: { newValue: store.drafts } }, 'local'));
+          // What the worker does after a write: tell the page its notes changed.
+          setTimeout(() => messageListeners.forEach((l) => l({ type: 'NOTES_CHANGED' }, {}, () => {})), 0);
           return reply(draft);
+        }
+        case 'GET_PAGE_NOTES': {
+          const drafts = store.drafts as Draft[];
+          return reply({ drafts, sent: [], suggestions: [...new Set(drafts.map((d) => d.note).reverse())] });
         }
         case 'MODE_OFF':
           log('annotate mode off (Esc / Done). Reload to turn it back on.');
