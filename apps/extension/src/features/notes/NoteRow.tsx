@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Kbd, KindBadge } from '@/components/common/primitives';
 import { Thumbnail, type ShotLoader } from '@/components/common/Thumbnail';
 import { CopyButton } from '@/components/common/CopyButton';
+import { NoteBadges } from '@/components/common/NoteBadges';
 import { cn } from '@/lib/utils';
 
 /** One-line locator shown under the badge: the most greppable thing we have. */
@@ -103,7 +104,10 @@ export function NoteRow({
             </div>
           </div>
         ) : (
-          <p className='mt-1 line-clamp-2 text-sm leading-snug break-words'>{draft.note}</p>
+          <>
+            <p className='mt-1 line-clamp-2 text-sm leading-snug break-words'>{draft.note}</p>
+            <NoteBadges note={draft} className='mt-1.5' />
+          </>
         )}
       </div>
 

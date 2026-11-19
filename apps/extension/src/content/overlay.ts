@@ -1,15 +1,23 @@
 import { completion, pageKey, type Draft, type DraftInput } from '@kalnote/shared/messages';
-import type { AnnotationKind, Rect, SourceHint } from '@kalnote/shared/schema';
+import { styleDiff } from '@kalnote/shared/diff';
+import type { AnnotationKind, LogEntry, Rect, Reference, SourceHint } from '@kalnote/shared/schema';
 import css from './overlay.css?inline';
-import { describeElement, describeSelection, findRange, resetTextIndex, resolveElement } from './locate';
+import { compareStyles, describeElement, describeSelection, findRange, resetTextIndex, resolveElement } from './locate';
 
 /** What the overlay needs from the extension (implemented in index.ts). */
 export type OverlayApi = {
-  capture: (rect: Rect) => Promise<string | null>;
+  /** The top frame shows the mode pill; iframes only their own hover, pins and composer. */
+  top: boolean;
+  /** `force`: crop even with screenshots off (Review). */
+  capture: (rect: Rect, force?: boolean) => Promise<string | null>;
   sourceHint: (el: Element) => Promise<SourceHint | null>;
   save: (draft: DraftInput, shotId: string | null) => Promise<Draft | null>;
   /** Earlier notes in the project a new note here goes into, newest first. */
   suggestions: () => string[];
+  /** Page errors logged before now (empty when the setting is off). */
+  logs: () => LogEntry[];
+  /** Live mode: saving also sends. */
+  autoSend: () => boolean;
   exit: () => void;
 };
 
@@ -21,7 +29,13 @@ type Pick =
 /** A scroll offset that moves a picked target; `el: null` is the window. */
 type Scroll = { el: Element | null; x: number; y: number };
 
-const BLOCKED =['click', 'auxclick', 'dblclick', 'contextmenu', 'dragstart', 'submit'] as const;
+const BLOCKED = ['click', 'auxclick', 'dblclick', 'contextmenu', 'dragstart', 'submit'] as const;
+/** While frozen, these never reach the page, so JS hover menus, tooltips and
+ *  popovers that close on "pointer left" / "focus lost" stay open. */
+const HOLD_OPEN = ['pointerout', 'pointerleave', 'mouseout', 'mouseleave', 'focusout', 'blur', 'visibilitychange'] as const;
+
+const editable = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement);
 const frames = (n = 2) => new Promise<void>((r) => (n <= 0 ? r() : requestAnimationFrame(() => frames(n - 1).then(r))));
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) => {
   const e = document.createElement(tag);
@@ -65,6 +79,17 @@ export class Overlay {
   private picked: { p: Pick; rect: Rect; scrolls: Scroll[] } | null = null;
   /** Composer top relative to the picked target's top, fixed when it opens. */
   private composerDy = 0;
+  /** "Make this match that": the element the open note says to look like. */
+  private reference: { el: Element; hints: Reference } | null = null;
+  /** The composer's Match button is armed: the next click picks the reference. */
+  private armRef = false;
+  /** Alt held (or Match armed) with a composer open: hover previews a reference pick. */
+  private refHover = false;
+  /** Re-renders the composer's meta row (screenshot, errors, reference). */
+  private renderMeta: (() => void) | null = null;
+  /** Freeze: what we paused, so only that is resumed. */
+  private frozen: { anims: Animation[]; videos: HTMLVideoElement[]; sheet: CSSStyleSheet } | null = null;
+  private freezeBtn!: HTMLButtonElement;
   private raf = 0;
   private mo: MutationObserver | null = null;
   private moTimer = 0;
@@ -105,7 +130,7 @@ export class Overlay {
     if (on) {
       this.mount();
       this.listen(true);
-      this.pill.hidden = false;
+      this.pill.hidden = !this.api.top;
       this.mo = new MutationObserver(() => {
         clearTimeout(this.moTimer);
         this.moTimer = window.setTimeout(() => {
@@ -118,6 +143,7 @@ export class Overlay {
       this.paintHighlights();
       this.schedule();
     } else {
+      this.setFrozen(false);
       this.listen(false);
       this.mo?.disconnect();
       this.mo = null;
@@ -204,8 +230,14 @@ export class Overlay {
   };
 
   private onMove = (e: PointerEvent) => {
-    // An open composer hides the hover box, but a region drag still draws.
-    if (this.fromUI(e) || (this.busy && !this.down)) return;
+    const refHover = !!this.composer && (this.armRef || e.altKey);
+    if (refHover !== this.refHover) {
+      this.refHover = refHover;
+      if (!refHover) this.hoverEl = null;
+      this.paintHover();
+    }
+    // An open composer hides the hover box (unless picking a reference), but a region drag still draws.
+    if (this.fromUI(e) || (this.busy && !this.down && !this.refHover)) return;
     this.pointer = { x: e.clientX, y: e.clientY };
     if (this.down?.region) {
       this.showRegion(this.regionRect(e));
@@ -238,6 +270,13 @@ export class Overlay {
     if (!down || this.picking) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
 
+    // Alt+click (or an armed Match button) with a note open: that element is the reference.
+    if (this.composer && (e.altKey || this.armRef) && !down.region && moved < 6) {
+      const target = this.targetAt(e.clientX, e.clientY);
+      if (target) void this.setReference(target);
+      return;
+    }
+
     if (down.region) {
       this.regionBox.hidden = true;
       const r = this.regionRect(e, down);
@@ -266,6 +305,12 @@ export class Overlay {
 
   private onKey = (e: KeyboardEvent) => {
     if (this.fromUI(e)) return; // the composer handles its own keys
+    if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !editable(e.target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.setFrozen(!this.frozen);
+      return;
+    }
     if (e.key === 'Shift' && this.hoverEl) {
       this.hoverEl = null;
       this.paintHover();
@@ -273,7 +318,8 @@ export class Overlay {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (this.composer) this.closeComposer();
+      if (this.armRef) this.disarmRef();
+      else if (this.composer) this.closeComposer();
       else this.api.exit();
     }
   };
@@ -307,10 +353,12 @@ export class Overlay {
 
   private paintHover() {
     const t = this.hoverEl;
-    if (!t || this.busy) {
+    if (!t || (this.busy && !this.refHover)) {
       this.hoverBox.hidden = this.tag.hidden = true;
       return;
     }
+    this.hoverBox.classList.toggle('ref', this.refHover);
+    this.tag.classList.toggle('ref', this.refHover);
     const r = t.getBoundingClientRect();
     this.place(this.hoverBox, { x: r.left, y: r.top, w: r.width, h: r.height });
     const cls = (t.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
@@ -452,6 +500,89 @@ export class Overlay {
   }
 
   /**
+   * Review: scroll a note's target into view and crop it as it looks now, with
+   * our UI hidden. The same box the "before" crop used: the element, the
+   * selection's bounding box, or the region's rect. Null when it isn't here.
+   */
+  async snapshot(d: Draft): Promise<string | null> {
+    this.mount();
+    this.clearSpotlight();
+    if (d.kind === 'region') {
+      scrollTo({ top: d.rect.y - innerHeight / 2 + d.rect.h / 2, behavior: 'instant' });
+    } else {
+      if (!this.rectOf(d)) return null; // also resolves and caches the live ref
+      const ref = this.live.get(d.id);
+      const node = ref instanceof Range ? ref.startContainer.parentElement : ref;
+      node?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
+    await frames(2);
+    const ref = this.live.get(d.id);
+    const r =
+      d.kind === 'region' ? this.rectOf(d) : ref instanceof Range ? ref.getBoundingClientRect() : ref instanceof Element ? ref.getBoundingClientRect() : null;
+    if (!r || (!r.width && !r.height)) return null;
+    this.host!.style.setProperty('visibility', 'hidden', 'important');
+    await frames(2);
+    try {
+      return await this.api.capture({ x: r.left, y: r.top, w: r.width, h: r.height }, true);
+    } catch {
+      return null;
+    } finally {
+      this.host?.style.removeProperty('visibility');
+    }
+  }
+
+  // ---------- freeze ----------
+
+  /** Stops page events that would close hover menus, tooltips and popovers. */
+  private holdOpen = (e: Event) => {
+    if (!this.fromUI(e)) e.stopImmediatePropagation();
+  };
+
+  /**
+   * Freeze (F, or the pill button): pauses running animations (CSS animations,
+   * transitions, Web Animations), playing videos and new transitions, and keeps
+   * JS-driven hover/focus UI open, so menus and toasts can be annotated.
+   * ponytail: a menu shown only by CSS :hover still closes when the pointer
+   * leaves it; forcing :hover needs the debugger permission (DevTools' "force state").
+   */
+  setFrozen(on: boolean) {
+    if (on === !!this.frozen) return;
+    if (on) {
+      const ours = (a: Animation) => {
+        const t = (a.effect as KeyframeEffect | null)?.target;
+        return !!t && !!this.host && (t.getRootNode() as ShadowRoot).host === this.host;
+      };
+      const anims = document.getAnimations().filter((a) => a.playState === 'running' && !ours(a));
+      for (const a of anims) a.pause();
+      const videos = [...document.querySelectorAll('video')].filter((v) => !v.paused);
+      for (const v of videos) v.pause();
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('*,*::before,*::after{transition:none!important;caret-color:transparent!important}');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      for (const t of HOLD_OPEN) window.addEventListener(t, this.holdOpen, true);
+      this.frozen = { anims, videos, sheet };
+    } else {
+      const { anims, videos, sheet } = this.frozen!;
+      this.frozen = null;
+      for (const t of HOLD_OPEN) window.removeEventListener(t, this.holdOpen, true);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+      for (const a of anims) {
+        try {
+          a.play();
+        } catch {
+          /* finished or removed meanwhile */
+        }
+      }
+      for (const v of videos) void v.play().catch(() => {});
+    }
+    if (this.freezeBtn) {
+      this.freezeBtn.textContent = on ? 'Frozen' : 'Freeze';
+      this.freezeBtn.classList.toggle('on', on);
+      this.freezeBtn.setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  /**
    * Clicking a note in the panel: scroll its target into view, then spotlight
    * it with a pulsing ring and a card showing which note it is. Works with
    * annotate mode off too. Goes away after a few seconds, or on scroll/click.
@@ -560,9 +691,50 @@ export class Overlay {
 
   // ---------- picking ----------
 
+  /** The element a pick is about (text: the selection's element; region: the one under its centre). */
+  private subjectOf(p: Pick): Element | null {
+    if (p.kind === 'element') return p.el;
+    if (p.kind === 'region') return p.el;
+    const c = p.range.commonAncestorContainer;
+    return c instanceof Element ? c : c.parentElement;
+  }
+
+  private disarmRef() {
+    this.armRef = false;
+    this.refHover = false;
+    this.hoverEl = null;
+    this.paintHover();
+    this.renderMeta?.();
+  }
+
+  /** Sets the open note's reference element ("make this match that"). */
+  private async setReference(el: Element) {
+    const subject = this.picked ? this.subjectOf(this.picked.p) : null;
+    this.disarmRef();
+    if (!subject || el === subject || this.host?.contains(el)) return;
+    const h = describeElement(el);
+    const source = await this.api.sourceHint(el).catch(() => null);
+    if (!this.composer) return; // closed while we looked
+    this.reference = {
+      el,
+      hints: {
+        selector: h.selector,
+        findBy: h.findBy,
+        tag: h.tag,
+        openTag: h.openTag,
+        ...(h.label ? { label: h.label } : {}),
+        ...(h.elementText ? { elementText: h.elementText } : {}),
+        ...(source ? { source } : {}),
+      },
+    };
+    this.renderMeta?.();
+    this.composer.querySelector('textarea')?.focus({ preventScroll: true });
+  }
+
   private async pick(p: Pick) {
-    // Picking with a composer open moves it to the new target, text and all.
+    // Picking with a composer open moves it to the new target, text, reference and all.
     const carry = this.composer?.querySelector('textarea')?.value ?? '';
+    const carryRef = this.reference;
     this.picking = this.busy = true;
     this.hoverBox.hidden = this.tag.hidden = true;
     this.picked = this.anchor(p);
@@ -584,6 +756,10 @@ export class Overlay {
 
       const input = await this.hints(p, rect);
       this.openComposer(p, rect, input, shotId, carry);
+      if (carryRef?.el.isConnected && carryRef.el !== this.subjectOf(p)) {
+        this.reference = carryRef;
+        this.renderMeta?.();
+      }
     } catch (err) {
       console.warn('[kalnote] pick failed', err);
       this.host?.style.removeProperty('visibility');
@@ -600,12 +776,14 @@ export class Overlay {
   }
 
   private async hints(p: Pick, rect: Rect): Promise<Omit<DraftInput, 'note'>> {
+    const logs = this.api.logs();
     const base = {
       kind: p.kind as AnnotationKind,
       pageUrl: pageKey(location.href),
       pageTitle: document.title.slice(0, 300),
       rect: { x: Math.round(rect.x + scrollX), y: Math.round(rect.y + scrollY), w: Math.round(rect.w), h: Math.round(rect.h) },
       viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
+      ...(logs.length ? { logs } : {}),
     };
     if (p.kind === 'text') {
       const block = p.range.commonAncestorContainer;
@@ -643,11 +821,6 @@ export class Overlay {
           ? `${Math.round(rect.w)}×${Math.round(rect.h)} area`
           : (Object.values(input.findBy ?? {})[0] ?? input.selector ?? input.tag ?? '');
     head.append(chip, hint);
-    if (shotId) {
-      const s = el('span', 'shot');
-      s.textContent = 'Screenshot attached';
-      head.append(s);
-    }
 
     const ta = document.createElement('textarea');
     ta.placeholder = p.kind === 'text' ? 'What should change in this text?' : 'What should change here?';
@@ -656,14 +829,63 @@ export class Overlay {
 
     const foot = el('div', 'foot');
     const keys = el('span', 'keys');
-    keys.textContent = 'Ctrl+Enter to save · Esc to cancel';
+    keys.textContent = 'Ctrl+Enter to save';
+    const match = el('button', 'btn ghost match');
+    match.title = 'Pick an element this one should look like (or Alt+click it). Claude gets both and their style differences.';
     const cancel = el('button', 'btn ghost');
     cancel.textContent = 'Cancel';
     const save = el('button', 'btn primary');
-    save.textContent = 'Save note';
+    save.textContent = this.api.autoSend() ? 'Save & send' : 'Save note';
+    if (this.api.autoSend()) save.title = 'Live mode is on: the note goes to Claude Code as soon as it is saved.';
     // Save first in the DOM so Tab from the note reaches it first; CSS `order`
-    // keeps Cancel on its left.
-    foot.append(keys, save, cancel);
+    // keeps Match, then Cancel, on its left.
+    foot.append(keys, save, cancel, match);
+
+    // What rides along: screenshot, page errors, the reference to match.
+    const meta = el('div', 'meta');
+    this.renderMeta = () => {
+      meta.replaceChildren();
+      if (shotId) {
+        const s = el('span', 'shot');
+        s.textContent = 'Screenshot';
+        meta.append(s);
+      }
+      if (input.logs?.length) {
+        const n = input.logs.reduce((sum, l) => sum + l.count, 0);
+        const s = el('span', 'errs');
+        s.textContent = `${n} page error${n === 1 ? '' : 's'}`;
+        s.title = input.logs.map((l) => (l.kind === 'network' ? `${l.method ?? 'GET'} ${l.url ?? ''} → ${l.status ?? 'failed'}` : l.message)).join('\n');
+        meta.append(s);
+      }
+      const ref = this.reference;
+      if (ref) {
+        const subject = this.subjectOf(p);
+        const n = subject ? Object.keys(styleDiff(compareStyles(subject), compareStyles(ref.el))).length : 0;
+        const s = el('span', 'ref');
+        const c = document.createElement('code');
+        c.textContent = Object.values(ref.hints.findBy ?? {})[0] ?? ref.hints.selector ?? ref.hints.tag ?? 'element';
+        const x = document.createElement('button');
+        x.textContent = '×';
+        x.title = 'Remove the reference';
+        x.setAttribute('aria-label', 'Remove the reference');
+        x.addEventListener('click', () => {
+          this.reference = null;
+          this.renderMeta?.();
+          ta.focus({ preventScroll: true });
+        });
+        s.title = `${n} style difference${n === 1 ? '' : 's'} go to Claude with this note`;
+        s.append('Match ', c, ` · ${n} diff${n === 1 ? '' : 's'}`, x);
+        meta.append(s);
+      }
+      meta.hidden = !meta.childElementCount;
+      match.textContent = this.armRef ? 'Click the element to match…' : this.reference ? 'Change match' : 'Match…';
+      match.classList.toggle('armed', this.armRef);
+    };
+    match.addEventListener('click', () => {
+      this.armRef = !this.armRef;
+      this.refHover = this.armRef;
+      this.renderMeta?.();
+    });
     // Excel-style completion: the rest of a matching earlier note shows in grey
     // behind the textarea (a mirror with the same metrics); Tab accepts it.
     const field = el('div', 'field');
@@ -672,7 +894,8 @@ export class Overlay {
     const rest = el('span', 'rest');
     ghost.append(typed, rest);
     field.append(ghost, ta);
-    box.append(head, field, foot);
+    box.append(head, meta, field, foot);
+    this.renderMeta();
 
     const submit = async () => {
       const note = ta.value.trim();
@@ -682,7 +905,11 @@ export class Overlay {
         return;
       }
       save.disabled = true;
-      const draft = await this.api.save({ ...input, note }, shotId).catch(() => null);
+      const ref = this.reference?.el.isConnected ? this.reference : null;
+      const subject = this.subjectOf(p);
+      const diff = ref && subject ? styleDiff(compareStyles(subject), compareStyles(ref.el)) : {};
+      const extra = ref ? { reference: ref.hints, ...(Object.keys(diff).length ? { styleDiff: diff } : {}) } : {};
+      const draft = await this.api.save({ ...input, ...extra, note }, shotId).catch(() => null);
       if (draft) {
         if (p.kind === 'element') this.live.set(draft.id, p.el);
         if (p.kind === 'text') this.live.set(draft.id, p.range);
@@ -707,7 +934,7 @@ export class Overlay {
       // Match the textarea's text box, scrollbar included, so wrapping lines up.
       ghost.style.paddingRight = `${10 + ta.offsetWidth - ta.clientWidth - 2}px`;
       ghost.scrollTop = ta.scrollTop;
-      keys.textContent = pending ? 'Tab to complete · Ctrl+Enter to save' : 'Ctrl+Enter to save · Esc to cancel';
+      keys.textContent = pending ? 'Tab to complete' : 'Ctrl+Enter to save';
     };
     for (const t of ['input', 'keyup', 'click', 'select', 'scroll'] as const) ta.addEventListener(t, refreshGhost);
     ta.addEventListener('compositionstart', () => {
@@ -723,7 +950,8 @@ export class Overlay {
     box.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        this.closeComposer();
+        if (this.armRef) this.disarmRef();
+        else this.closeComposer();
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         void submit();
@@ -761,6 +989,9 @@ export class Overlay {
   private closeComposer() {
     this.composer?.remove();
     this.composer = null;
+    this.renderMeta = null;
+    this.reference = null;
+    this.armRef = this.refHover = false;
     this.busy = false;
     this.picked = null;
     if (this.host) this.pickedBox.hidden = true;
@@ -774,10 +1005,15 @@ export class Overlay {
     label.innerHTML = '<b>Annotating</b> <span class="muted">· click · select text · Shift-drag</span>';
     const esc = el('kbd', '');
     esc.textContent = 'Esc';
+    this.freezeBtn = el('button', 'freeze');
+    this.freezeBtn.textContent = 'Freeze';
+    this.freezeBtn.title = 'Pause animations and keep menus, tooltips and popovers open (F)';
+    this.freezeBtn.setAttribute('aria-pressed', 'false');
+    this.freezeBtn.addEventListener('click', () => this.setFrozen(!this.frozen));
     const done = el('button', '');
     done.textContent = 'Done';
     done.addEventListener('click', () => this.api.exit());
-    pill.append(dot, label, esc, done);
+    pill.append(dot, label, this.freezeBtn, esc, done);
     return pill;
   }
 }

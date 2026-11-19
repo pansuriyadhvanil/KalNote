@@ -1,4 +1,4 @@
-import { CopyIcon, EllipsisIcon, HistoryIcon, RotateCcwIcon, Trash2Icon } from 'lucide-react';
+import { CopyIcon, EllipsisIcon, HistoryIcon, RotateCcwIcon, ScanEyeIcon, Trash2Icon } from 'lucide-react';
 import type { HistoryEntry, HistoryStatus } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,17 +40,27 @@ export function StatusBadge({ status }: { status: HistoryStatus }) {
   );
 }
 
+/** "2/3 checked" for a finished batch, or null before any note was reviewed. */
+function reviewProgress(h: HistoryEntry): { checked: number; again: number; total: number } | null {
+  const ids = new Set(h.annotations.map((a) => a.id));
+  const marks = Object.entries(h.review ?? {}).filter(([id]) => ids.has(id));
+  if (!marks.length) return null;
+  return { checked: marks.length, again: marks.filter(([, v]) => v === 'again').length, total: ids.size };
+}
+
 export function HistoryTab({
   history,
   now,
   onCopy,
   onResend,
+  onReview,
   onDelete,
 }: {
   history: HistoryEntry[];
   now?: number;
   onCopy: (batchId: string) => void;
   onResend: (batchId: string) => void;
+  onReview: (batchId: string) => void;
   onDelete: (batchIds: string[]) => void;
 }) {
   if (history.length === 0) {
@@ -77,6 +87,8 @@ export function HistoryTab({
       <div className='mx-3 mt-2 mb-3 min-h-0 flex-1 overflow-y-auto rounded-lg border'>
         {history.map((h) => {
           const kinds = [...new Set(h.annotations.map((a) => a.kind))];
+          const progress = reviewProgress(h);
+          const reviewable = h.status === 'done' || h.status === 'received';
           return (
             <div key={h.batchId} className='hover:bg-muted/50 flex items-start gap-2.5 border-b px-2.5 py-2.5 last:border-0'>
               <div className='min-w-0 flex-1'>
@@ -104,6 +116,25 @@ export function HistoryTab({
                   <span className='text-muted-foreground ml-1 text-[11px] tabular-nums'>
                     {h.annotations.length} note{h.annotations.length === 1 ? '' : 's'}
                   </span>
+                  {progress ? (
+                    <button
+                      type='button'
+                      onClick={() => onReview(h.batchId)}
+                      className={cn(
+                        'ml-auto rounded px-1.5 text-[10px] font-medium tabular-nums',
+                        progress.again ? 'bg-gold-soft' : progress.checked === progress.total ? 'bg-mint-soft' : 'bg-muted',
+                      )}
+                      title='Open the review'
+                    >
+                      {progress.checked}/{progress.total} checked{progress.again ? ` · ${progress.again} sent back` : ''}
+                    </button>
+                  ) : (
+                    h.status === 'done' && (
+                      <Button variant='link' size='xs' className='ml-auto h-auto px-0 text-[11px]' onClick={() => onReview(h.batchId)}>
+                        Review
+                      </Button>
+                    )
+                  )}
                 </div>
               </div>
               <DropdownMenu>
@@ -113,6 +144,11 @@ export function HistoryTab({
                   <EllipsisIcon />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' className='w-44'>
+                  {reviewable && (
+                    <DropdownMenuItem onClick={() => onReview(h.batchId)}>
+                      <ScanEyeIcon /> Review changes
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => onCopy(h.batchId)}>
                     <CopyIcon /> Copy as Markdown
                   </DropdownMenuItem>

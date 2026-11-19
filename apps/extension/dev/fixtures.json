@@ -25,7 +25,25 @@
         "testid": "hero-title",
         "text": "Experience the Divine Kailash Yatra"
       },
-      "projectId": "prj_fx_today"
+      "projectId": "prj_fx_today",
+      "logs": [
+        {
+          "kind": "error",
+          "message": "TypeError: Cannot read properties of undefined (reading 'price')",
+          "source": "/src/components/PriceCard.tsx:42:17",
+          "count": 3,
+          "agoMs": 4200
+        },
+        {
+          "kind": "network",
+          "method": "GET",
+          "url": "/api/packages/kailash-yatra/pricing",
+          "status": 500,
+          "message": "Internal Server Error",
+          "count": 1,
+          "agoMs": 3900
+        }
+      ]
     },
     {
       "id": "ann_fx002",
@@ -51,7 +69,31 @@
       "findBy": {
         "cls": "package-pricing-card"
       },
-      "projectId": "prj_fx_today"
+      "projectId": "prj_fx_today",
+      "reference": {
+        "selector": "a.btn-book",
+        "findBy": {
+          "text": "Book now",
+          "cls": "btn-book"
+        },
+        "tag": "a",
+        "openTag": "<a class=\"btn-book\" href=\"/book\">",
+        "elementText": "Book now"
+      },
+      "styleDiff": {
+        "padding": [
+          "8px 14px",
+          "12px 22px"
+        ],
+        "border-radius": [
+          "4px",
+          "999px"
+        ],
+        "font-weight": [
+          "500",
+          "600"
+        ]
+      }
     },
     {
       "id": "ann_fx003",
@@ -73,7 +115,12 @@
       "hasShot": false,
       "createdAt": "2026-10-30T11:03:00.000Z",
       "tag": "section",
-      "projectId": "prj_fx_today"
+      "projectId": "prj_fx_today",
+      "followUp": {
+        "batchId": "kn_fixture_done",
+        "previousNote": "This whole FAQ block needs more vertical spacing between questions.",
+        "summary": "Added gap-6 to the FAQ list."
+      }
     },
     {
       "id": "ann_fx004",
@@ -100,7 +147,8 @@
       "headings": [
         "Detailed itinerary"
       ],
-      "projectId": "prj_fx_today"
+      "projectId": "prj_fx_today",
+      "frameUrl": "http://localhost:6006/iframe.html?id=components-pricecard--default"
     },
     {
       "id": "ann_fx005",
@@ -660,7 +708,7 @@
             "h": 900,
             "dpr": 1.25
           },
-          "hasShot": false,
+          "hasShot": true,
           "createdAt": "2026-10-30T11:09:00.000Z",
           "projectId": "prj_fx_hero"
         },
@@ -707,7 +755,7 @@
             "h": 900,
             "dpr": 1.25
           },
-          "hasShot": false,
+          "hasShot": true,
           "createdAt": "2026-10-30T11:11:00.000Z",
           "tag": "form",
           "selector": "#enquiry",
@@ -723,6 +771,104 @@
       "summary": "Made the pricing card sticky (Hero.tsx), enlarged the h1 and tightened its line-height, converted the gallery to a CSS marquee.",
       "projectId": "prj_fx_hero",
       "projectName": "Hero redesign"
+    },
+    {
+      "batchId": "kn_fixture_reviewed",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx009",
+          "kind": "region",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "This whole FAQ block needs more vertical spacing between questions.",
+          "rect": {
+            "x": 120,
+            "y": 2200,
+            "w": 900,
+            "h": 480
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": true,
+          "createdAt": "2026-10-30T11:09:00.000Z",
+          "projectId": "prj_fx_hero"
+        },
+        {
+          "id": "ann_fx010",
+          "kind": "text",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Make this disclaimer smaller and muted.",
+          "rect": {
+            "x": 180,
+            "y": 1400,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": false,
+          "createdAt": "2026-10-30T11:10:00.000Z",
+          "quote": "Prices subject to change without notice",
+          "headings": [
+            "Booking",
+            "Terms"
+          ],
+          "projectId": "prj_fx_hero"
+        },
+        {
+          "id": "ann_fx011",
+          "kind": "element",
+          "pageUrl": "https://example.com/packages/char-dham",
+          "pageTitle": "Char Dham Yatra",
+          "note": "Enquiry form: show inline validation errors under each field.",
+          "rect": {
+            "x": 190,
+            "y": 1520,
+            "w": 420,
+            "h": 64
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1.25
+          },
+          "hasShot": true,
+          "createdAt": "2026-10-30T11:11:00.000Z",
+          "tag": "form",
+          "selector": "#enquiry",
+          "findBy": {
+            "id": "enquiry"
+          },
+          "projectId": "prj_fx_hero"
+        }
+      ],
+      "submittedAt": "2026-10-30T10:40:00.000Z",
+      "updatedAt": "2026-10-30T10:52:00.000Z",
+      "status": "done",
+      "summary": "Made the pricing card sticky (Hero.tsx), enlarged the h1 and tightened its line-height, converted the gallery to a CSS marquee.",
+      "projectId": "prj_fx_hero",
+      "projectName": "Hero redesign",
+      "review": {
+        "ann_fx009": "ok",
+        "ann_fx011": "again"
+      },
+      "followUps": {
+        "ann_fx011": "kn_fixture_accepted"
+      },
+      "afterShots": {
+        "ann_fx009": "2026-10-30T10:50:00.000Z",
+        "ann_fx011": "2026-10-30T10:51:00.000Z"
+      }
     },
     {
       "batchId": "kn_fixture_failed",
@@ -797,7 +943,9 @@
     "token": "dev-token",
     "targetCwd": "E:/work/kalki-travel-web",
     "screenshots": true,
-    "theme": "system"
+    "theme": "system",
+    "logs": true,
+    "autoSend": false
   },
   "page": {
     "tabId": 1,

@@ -9,9 +9,11 @@ import {
   type HistoryEntry,
   type NoteProject,
   type PanelState,
+  type RecheckResult,
   type Settings,
 } from '@kalnote/shared/messages';
 import type { BridgeState } from '@/components/common/BridgeStatus';
+import type { CheckState } from '@/features/review/ReviewView';
 import type { TestResult } from '@/features/settings/SettingsTab';
 import { send } from '@/lib/messaging';
 import { shotUrl } from '@/lib/shots';
@@ -86,6 +88,11 @@ export function App() {
   const [now, setNow] = useState(Date.now());
   // The project the Notes tab shows; null follows the active site's current project.
   const [viewId, setViewId] = useState<string | null>(null);
+  // Review: the batch being checked, and each note's last capture attempt.
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Record<string, CheckState>>({});
+  const checksRef = useRef(checks);
+  checksRef.current = checks;
   const firstLoad = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -118,7 +125,11 @@ export function App() {
   // The worker writes; we listen. Session area covers per-tab annotate mode.
   useEffect(() => {
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'session' && KEYS.active in changes) setActiveId((changes[KEYS.active]!.newValue as string) ?? null);
+      if (area === 'session') {
+        if (KEYS.active in changes) setActiveId((changes[KEYS.active]!.newValue as string) ?? null);
+        // Frame maps and pending focus don't change what the panel shows.
+        if (!Object.keys(changes).some((k) => k === KEYS.active || k.startsWith('mode:'))) return;
+      }
       void refresh();
       if (area === 'local' && KEYS.settings in changes) void rescan();
     };
@@ -179,6 +190,27 @@ export function App() {
   );
 
   const quiet = (p: Promise<unknown>) => void p.catch((err) => console.warn('[kalnote]', err));
+
+  /** After crops, one at a time: each one scrolls the page and captures the tab. */
+  const recheck = useCallback(async (batchId: string, annIds: string[]) => {
+    for (const annId of annIds) {
+      setChecks((c) => ({ ...c, [annId]: 'checking' }));
+      const r = await send<RecheckResult | null>({ type: 'RECHECK', batchId, annId }).catch(() => null);
+      setChecks((c) => ({ ...c, [annId]: r?.status ?? 'not_found' }));
+    }
+  }, []);
+
+  const review = useMemo(() => (reviewId ? (state?.history.find((h) => h.batchId === reviewId) ?? null) : null), [reviewId, state?.history]);
+  const pageUrl = state?.page.url ?? '';
+  // Opening a review, or the page its notes are on: capture what's here and not captured yet.
+  useEffect(() => {
+    if (!review || !pageUrl) return;
+    const todo = review.annotations.filter((a) => a.pageUrl === pageUrl && !review.afterShots?.[a.id] && !checksRef.current[a.id]);
+    if (!todo.length) return;
+    const t = setTimeout(() => void recheck(review.batchId, todo.map((a) => a.id)), 400); // let the page settle
+    return () => clearTimeout(t);
+    // Only on open / page change, not on every capture (`review` changes with each one).
+  }, [reviewId, pageUrl]);
 
   const actions: PanelActions = {
     onTabChange: setTab,
@@ -246,6 +278,17 @@ export function App() {
         });
     },
     onOpenShortcuts: () => quiet(chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })),
+    onReview: (batchId) => {
+      setChecks({});
+      setReviewId(batchId);
+    },
+    onCloseReview: () => setReviewId(null),
+    onRecheck: (annId) => review && quiet(recheck(review.batchId, [annId])),
+    onRecheckAll: () => review && quiet(recheck(review.batchId, review.annotations.filter((a) => a.pageUrl === pageUrl).map((a) => a.id))),
+    onVerdict: (annId, verdict) => review && quiet(send({ type: 'SET_REVIEW', batchId: review.batchId, annId, verdict })),
+    onFollowUp: async (annId, note) => {
+      if (review) await send<HistoryEntry>({ type: 'FOLLOW_UP', batchId: review.batchId, annId, note });
+    },
   };
 
   return (
@@ -264,6 +307,7 @@ export function App() {
       active={active}
       now={now}
       loadShot={shotUrl}
+      review={review ? { entry: review, checks } : null}
       actions={actions}
     />
   );

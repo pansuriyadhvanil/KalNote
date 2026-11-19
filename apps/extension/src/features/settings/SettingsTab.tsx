@@ -59,13 +59,31 @@ export function SettingsTab(p: SettingsTabProps) {
       </Section>
 
       <Section title='Capture'>
-        <label className='flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5'>
-          <span>
-            <span className='block text-sm font-medium'>Element screenshots</span>
-            <span className='text-muted-foreground block text-xs'>Attach a cropped image of each annotated area.</span>
-          </span>
-          <Switch checked={p.settings.screenshots} onCheckedChange={(v) => p.onSave({ screenshots: !!v })} />
-        </label>
+        <div className='divide-y overflow-hidden rounded-lg border'>
+          <SwitchRow
+            title='Element screenshots'
+            body='Attach a cropped image of each annotated area.'
+            checked={p.settings.screenshots}
+            onChange={(screenshots) => p.onSave({ screenshots })}
+          />
+          <SwitchRow
+            title='Page errors'
+            body='Attach console errors and failed requests from the last 2 minutes, so Claude sees the cause.'
+            checked={p.settings.logs}
+            onChange={(logs) => p.onSave({ logs })}
+          />
+        </div>
+      </Section>
+
+      <Section title='Sending'>
+        <div className='overflow-hidden rounded-lg border'>
+          <SwitchRow
+            title='Live mode'
+            body='Send each note to Claude Code as soon as you save it, without selecting it first.'
+            checked={p.settings.autoSend}
+            onChange={(autoSend) => p.onSave({ autoSend })}
+          />
+        </div>
       </Section>
 
       <Section title='Appearance'>
@@ -88,6 +106,18 @@ export function SettingsTab(p: SettingsTabProps) {
         </div>
       </Section>
     </div>
+  );
+}
+
+function SwitchRow({ title, body, checked, onChange }: { title: string; body: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className='hover:bg-muted/40 flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5'>
+      <span>
+        <span className='block text-sm font-medium'>{title}</span>
+        <span className='text-muted-foreground block text-xs leading-relaxed'>{body}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={(v) => onChange(!!v)} />
+    </label>
   );
 }
 

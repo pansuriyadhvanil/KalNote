@@ -129,6 +129,19 @@ function stylesOf(el: Element): Record<string, string> {
   return out;
 }
 
+/** Wider set for "make this match that": everything that makes two elements look alike. */
+const COMPARE_KEYS = [
+  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'color',
+  'background-color', 'background-image', 'padding', 'margin', 'gap', 'width', 'height', 'min-height',
+  'border', 'border-radius', 'box-shadow', 'opacity', 'display', 'align-items', 'justify-content', 'flex-direction',
+];
+
+/** Computed values of COMPARE_KEYS, unfiltered, so two elements line up key for key. */
+export function compareStyles(el: Element): Record<string, string> {
+  const cs = getComputedStyle(el);
+  return Object.fromEntries(COMPARE_KEYS.map((k) => [k, clip(cs.getPropertyValue(k), 100)]));
+}
+
 /** Greppable anchors in priority order (most source-stable first). */
 function findByOf(el: Element, label: string, text: string): Record<string, string> {
   const out: Record<string, string> = {};

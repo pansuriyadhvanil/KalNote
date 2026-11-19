@@ -1,5 +1,13 @@
-import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon } from 'lucide-react';
-import { sessionLabel, type Bridge, type HistoryEntry, type NoteProject, type PanelState, type Settings } from '@kalnote/shared/messages';
+import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon, ZapIcon } from 'lucide-react';
+import {
+  sessionLabel,
+  type Bridge,
+  type HistoryEntry,
+  type HistoryStatus,
+  type NoteProject,
+  type PanelState,
+  type Settings,
+} from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -10,6 +18,7 @@ import { Kbd } from '@/components/common/primitives';
 import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
 import { HistoryTab } from '@/features/history/HistoryTab';
+import { ReviewView, type CheckState, type ReviewViewProps } from '@/features/review/ReviewView';
 import { SettingsTab, type TestResult } from '@/features/settings/SettingsTab';
 import { cn } from '@/lib/utils';
 
@@ -38,6 +47,12 @@ export type PanelActions = {
   onDeleteProject: (id: string) => void;
   onMoveDrafts: (ids: string[], projectId: string) => void;
   onSetProjectTarget: (id: string, cwd: string | null, account: string | null) => void;
+  onReview: (batchId: string) => void;
+  onCloseReview: () => void;
+  onRecheck: ReviewViewProps['onRecheck'];
+  onRecheckAll: ReviewViewProps['onRecheckAll'];
+  onVerdict: ReviewViewProps['onVerdict'];
+  onFollowUp: ReviewViewProps['onFollowUp'];
 };
 
 export type PanelProps = {
@@ -60,6 +75,8 @@ export type PanelProps = {
   active: HistoryEntry | null;
   now?: number;
   loadShot: ShotLoader;
+  /** The finished batch being reviewed (shown instead of the tabs), or null. */
+  review?: { entry: HistoryEntry; checks: Record<string, CheckState> } | null;
   actions: PanelActions;
   /** Dev fixtures only: preset Notes selection / filter. */
   notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter' | 'initialDialog'>;
@@ -73,6 +90,16 @@ const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = 
   bad_token: 'The bridge rejected your token. Check Settings.',
   choose: 'Choose which Claude Code session receives notes.',
 };
+
+/** Delivery status of each follow-up a review sent, by the note it followed up. */
+function followUpStatus(entry: HistoryEntry, history: HistoryEntry[]): Record<string, HistoryStatus> {
+  const out: Record<string, HistoryStatus> = {};
+  for (const [annId, batchId] of Object.entries(entry.followUps ?? {})) {
+    const h = history.find((x) => x.batchId === batchId);
+    if (h) out[annId] = h.status;
+  }
+  return out;
+}
 
 /** A chosen session that isn't running: a project's own one, or the Settings default. */
 export type MissingSession = { cwd: string; account: string | null; from: 'project' | 'settings' };
@@ -93,6 +120,7 @@ export function Panel(p: PanelProps) {
   const { state, actions: a } = p;
   const supported = state?.page.supported ?? true;
   const mode = !!state?.mode;
+  const live = !!state?.settings.autoSend;
 
   return (
     <Tabs value={p.tab} onValueChange={(v) => a.onTabChange(v as Tab)} className='relative flex h-full flex-col gap-0'>
@@ -112,9 +140,10 @@ export function Panel(p: PanelProps) {
         </div>
 
         {supported ? (
+          <div className='flex gap-1.5'>
           <Button
             className={cn(
-              'h-9 w-full justify-between px-3 text-sm',
+              'h-9 min-w-0 flex-1 justify-between px-3 text-sm',
               mode && 'bg-coral text-on-brand hover:bg-coral/85 focus-visible:ring-coral/50',
             )}
             variant={mode ? 'default' : 'outline'}
@@ -143,6 +172,19 @@ export function Panel(p: PanelProps) {
               <Kbd className='bg-transparent'>Alt+Shift+K</Kbd>
             )}
           </Button>
+          <Button
+            variant='outline'
+            size='icon'
+            className={cn('size-9 shrink-0', live && 'bg-gold-soft border-gold text-foreground hover:bg-gold-soft/80')}
+            disabled={!state}
+            aria-pressed={live}
+            aria-label='Live mode'
+            title={live ? 'Live mode on: each note goes to Claude Code as soon as you save it. Click to turn off.' : 'Live mode: send each note as soon as you save it'}
+            onClick={() => a.onSaveSettings({ autoSend: !live })}
+          >
+            <ZapIcon className={cn(live && 'fill-current')} />
+          </Button>
+          </div>
         ) : (
           <div className='bg-muted text-muted-foreground flex h-9 items-center gap-2 rounded-lg px-3 text-xs'>
             <LockIcon className='size-3.5 shrink-0' />
@@ -169,6 +211,20 @@ export function Panel(p: PanelProps) {
       <main className='min-h-0 flex-1 overflow-hidden'>
         {!state ? (
           <ListSkeleton />
+        ) : p.review ? (
+          <ReviewView
+            entry={p.review.entry}
+            checks={p.review.checks}
+            pageUrl={state.page.url}
+            loadShot={p.loadShot}
+            followUpStatus={followUpStatus(p.review.entry, state.history)}
+            onBack={a.onCloseReview}
+            onRecheck={a.onRecheck}
+            onRecheckAll={a.onRecheckAll}
+            onVerdict={a.onVerdict}
+            onFollowUp={a.onFollowUp}
+            onShow={a.onFocus}
+          />
         ) : (
           <>
             <TabsContent value='notes' className='h-full'>
@@ -176,6 +232,7 @@ export function Panel(p: PanelProps) {
                 drafts={state.drafts}
                 pageUrl={state.page.url}
                 mode={mode}
+                live={live}
                 active={p.active}
                 blockedReason={blockedReason(p.bridgeState, p.missing)}
                 now={p.now}
@@ -188,6 +245,7 @@ export function Panel(p: PanelProps) {
                 onCopy={a.onCopyDrafts}
                 onDismissActive={a.onDismissActive}
                 onRetry={a.onRetry}
+                onReview={a.onReview}
                 onOpenSettings={() => a.onTabChange('settings')}
                 projects={state.projects}
                 current={state.current}
@@ -208,6 +266,7 @@ export function Panel(p: PanelProps) {
                 now={p.now}
                 onCopy={a.onCopy}
                 onResend={a.onResend}
+                onReview={a.onReview}
                 onDelete={a.onDeleteHistory}
               />
             </TabsContent>

@@ -58,6 +58,18 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
 
 Running more than one Claude Code session? Each one gets a bridge on ports 8790–8799. Choose the default session in **Settings**.
 
+### Faster loops (0.3)
+
+Needs bridge 0.3.0 or later. Older bridges still work, but these extras are left out of what they receive.
+
+- **Page errors ride along.** Each note carries the `console.error`s, uncaught errors, unhandled rejections and failed requests the page logged in the 2 minutes before it (query strings stripped). The composer shows "3 page errors", the note row a red badge. Turn it off under **Settings → Capture → Page errors**.
+- **Review changes.** When Claude reports *done*, the bar offers **Review changes**: each note's crop from when you wrote it next to one taken now. Mark it **Looks right**, or **Still wrong** and say why: that goes back to Claude as a follow-up with the new crop, your earlier note and Claude's own summary. History shows *2/3 checked* per batch.
+- **Make this match that.** With the note box open, <kbd>Alt</kbd>+click another element (or press **Match…**). Claude gets both elements and every style that differs (`padding: 8px 14px → 12px 22px`).
+- **Exact file:line on React 19.** React 19 removed `_debugSource`; KalNote reads the element's `_debugStack` and maps it through the dev server's source map, so notes say `src/components/Card.tsx:42`. No plugin or config needed (Vite inlines the map; webpack/Next/Turbopack `.map` files work too).
+- **Live mode** (⚡ next to *Annotate*): every note goes to Claude Code the moment you save it. The Save button says *Save & send*.
+- **Iframes and Storybook.** Annotate inside iframes; the crop lines up and Claude sees `Inside iframe: …iframe.html?id=button--primary`.
+- **Freeze** (<kbd>F</kbd> while annotating, or the pill button): pauses animations and videos and keeps JS hover menus, tooltips and popovers open. Menus shown only by CSS `:hover` still close.
+
 ### Projects
 
 Notes are filed into projects, shown one at a time with the picker at the top of **Notes**.

@@ -8,3 +8,4 @@ const here = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
 // emptyOutDir:false so a side-panel rebuild doesn't wipe content.js.
 await build({ configFile: here('vite.config.ts'), build: { watch: {}, emptyOutDir: false } });
 await build({ configFile: here('vite.content.config.ts'), build: { watch: {} } });
+await build({ configFile: here('vite.content.config.ts'), mode: 'main', build: { watch: {} } });

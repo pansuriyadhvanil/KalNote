@@ -22,6 +22,15 @@
       .scroller { height: 160px; overflow: auto; border: 1px dashed #aaa; padding: 8px 12px; }
       form { display: grid; gap: 8px; }
       input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+      .devloop { display: grid; gap: 14px; padding: 14px; border: 1px solid #e3e3e7; border-radius: 10px; background: #fff; }
+      .devloop .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .btn-small { padding: 4px 8px; border: 1px solid #1e201f; border-radius: 3px; background: #fff; color: #1e201f; font-size: 13px; cursor: pointer; }
+      .pulse { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #9effbf; animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 50% { transform: scale(1.25); background: #ff8c69; } }
+      .menu-wrap { position: relative; }
+      .menu-wrap ul { position: absolute; top: 100%; left: 0; z-index: 30; margin: 4px 0 0; padding: 6px; list-style: none; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+      .menu-wrap li { padding: 4px 10px; border-radius: 4px; }
+      .devloop iframe { width: 100%; height: 120px; border: 2px solid #e3e3e7; border-radius: 8px; padding: 4px; }
       #log { position: fixed; left: 12px; bottom: 12px; width: 360px; max-height: 180px; overflow: auto; padding: 8px; font: 11px/1.4 ui-monospace, monospace; background: #fff; border: 1px solid #ccc; border-radius: 6px; z-index: 40; }
     </style>
   </head>
@@ -60,6 +69,35 @@
           <label>Phone number <input name="phone" /></label>
           <button class="btn-book" type="submit">Send enquiry</button>
         </form>
+        <h2>Dev loop (0.3)</h2>
+        <!-- One target per 0.3 feature. Page errors also fire on load (page.ts), since annotating blocks clicks. -->
+        <div class="devloop">
+          <div class="row">
+            <strong>Page errors:</strong>
+            <button class="btn-small" onclick="null.price">Throw</button>
+            <button class="btn-small" onclick="Promise.reject(new Error('quote failed'))">Reject</button>
+            <button class="btn-small" onclick="fetch('/api/packages/missing?token=secret')">Failing fetch</button>
+            <span id="price-widget">Price widget (has errors: annotate me)</span>
+          </div>
+          <div class="row">
+            <strong>Match:</strong>
+            <button class="btn-small" data-testid="enquire-small">Enquire</button>
+            <span>→ Alt+click</span>
+            <button class="btn-book" data-testid="book-reference">Book now</button>
+          </div>
+          <div class="row">
+            <strong>Freeze (F):</strong>
+            <span class="pulse">Animated badge</span>
+            <div class="menu-wrap" id="menu-wrap">
+              <button class="btn-small">Hover menu ▾</button>
+              <ul id="menu" hidden><li>Itinerary</li><li>Pricing</li><li>Reviews</li></ul>
+            </div>
+          </div>
+          <div>
+            <strong>Iframes:</strong>
+            <iframe src="./frame.html" title="Same-origin frame"></iframe>
+          </div>
+        </div>
         <p style="height: 900px">Spacer for long-page and off-screen crops.</p>
         <p id="bottom">Bottom of the page: annotate me to test scroll-into-view before capture.</p>
       </main>

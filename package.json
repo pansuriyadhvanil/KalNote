@@ -7,14 +7,15 @@
   "scripts": {
     "build": "npm run build:bridge && npm run build:ext",
     "build:bridge": "tsup --config packages/bridge/tsup.config.ts",
-    "build:ext": "vite build -c apps/extension/vite.config.ts && vite build -c apps/extension/vite.content.config.ts",
+    "build:ext": "vite build -c apps/extension/vite.config.ts && vite build -c apps/extension/vite.content.config.ts && vite build -c apps/extension/vite.content.config.ts --mode main",
     "dev:ext": "node apps/extension/scripts/dev.mjs",
     "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/bridge && tsc --noEmit -p apps/extension",
-    "test": "npm run build:bridge && node --test packages/bridge/test/bridge.test.mjs",
-    "smoke": "node apps/extension/scripts/smoke.mjs",
-    "verify": "npm run typecheck && npm run build && node --test packages/bridge/test/bridge.test.mjs && npm run smoke",
+    "test": "npm run test:shared && npm run build:bridge && node --test packages/bridge/test/bridge.test.mjs",
+    "smoke": "node apps/extension/scripts/smoke.mjs && node apps/extension/scripts/recorder.mjs",
+    "verify": "npm run typecheck && npm run test:shared && npm run build && node --test packages/bridge/test/bridge.test.mjs && npm run smoke",
     "fixtures": "vite -c apps/extension/vite.config.ts --open /dev/fixtures.html",
-    "token": "node packages/bridge/dist/cli.js token"
+    "token": "node packages/bridge/dist/cli.js token",
+    "test:shared": "node --test \"packages/shared/test/*.test.ts\""
   },
   "engines": {
     "node": ">=20"

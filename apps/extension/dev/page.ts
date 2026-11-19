@@ -25,6 +25,12 @@ document.querySelectorAll<HTMLAnchorElement>('a[data-route]').forEach((a) =>
 );
 document.addEventListener('mousedown', () => log('page mousedown (should not log while annotating)'));
 
+// A JS hover menu (closes on mouseleave): Freeze (F) must keep it open.
+const menuWrap = document.getElementById('menu-wrap')!;
+const menu = document.getElementById('menu')!;
+menuWrap.addEventListener('mouseenter', () => (menu.hidden = false));
+menuWrap.addEventListener('mouseleave', () => (menu.hidden = true));
+
 // ---- chrome stub ----
 type Listener = (changes: Record<string, { newValue?: unknown }>, area: string) => void;
 const storageListeners: Listener[] = [];
@@ -42,6 +48,7 @@ const devProject: NoteProject = {
   createdAt: new Date().toISOString(),
 };
 const store: Record<string, unknown> = {
+  settings: { logs: true, autoSend: false },
   drafts: [],
   history: [],
   projects: [devProject],
@@ -84,5 +91,14 @@ const reply = (data: unknown) => Promise.resolve({ ok: true, data });
   },
 };
 
+// The page-world recorder runs at document_start in the extension; here, first.
+await import('../src/content/main-world');
 await import('../src/content/index');
 log('harness ready: annotate mode is ON');
+
+// Errors for the "Page errors" chip: annotate anything after load and it shows "3 page errors".
+console.error('Warning: Each child in a list should have a unique %s prop. Check the render method of `%s`.', 'key', 'Itinerary');
+void fetch('/api/packages/kailash-yatra/pricing?token=secret').catch(() => {});
+setTimeout(() => {
+  throw new TypeError("Cannot read properties of undefined (reading 'price')");
+}, 0);

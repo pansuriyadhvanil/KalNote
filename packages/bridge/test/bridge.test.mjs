@@ -203,6 +203,41 @@ test('a batch can name its KalNote project, and Claude sees it', async () => {
   assert.match(md, /Project: `Homepage redesign`/);
 });
 
+test('0.3 fields: page errors, reference, frame and follow-up reach Claude as their own sections', async () => {
+  const [first, second] = fixture.annotations;
+  const v3 = {
+    ...fixture,
+    batchId: 'batch_fixture_0005',
+    annotations: [
+      {
+        ...first,
+        logs: [
+          { kind: 'error', message: 'TypeError: price is undefined', source: 'src/Price.tsx:12', count: 3, agoMs: 1500 },
+          { kind: 'network', message: '', method: 'GET', url: '/api/prices', status: 500, count: 1, agoMs: 200 },
+        ],
+        reference: { selector: 'a.btn-book', tag: 'a', elementText: 'Book now' },
+        styleDiff: { padding: ['8px 12px', '12px 20px'] },
+        frameUrl: 'http://localhost:6006/iframe.html?id=button--primary',
+      },
+      { ...second, followUp: { batchId: 'batch_fixture_0001', previousNote: 'Make the card sticky', summary: 'Added position: sticky' } },
+    ],
+  };
+  assert.equal((await post(v3)).status, 202);
+  const md = readFileSync(join(project, '.kalnote', 'batches', v3.batchId, 'content.md'), 'utf8');
+  assert.match(md, /\*\*Page errors before this note\*\*/);
+  assert.match(md, /Uncaught error ×3, 2s before at `src\/Price.tsx:12`/);
+  assert.match(md, /GET \/api\/prices → 500/);
+  assert.match(md, /\*\*Make it match this element:\*\*/);
+  assert.match(md, /- padding: `8px 12px` → `12px 20px`/);
+  assert.match(md, /Inside iframe: `http:\/\/localhost:6006\/iframe.html\?id=button--primary`/);
+  assert.match(md, /\*\*Follow-up:\*\* the user checked the result of batch `batch_fixture_0001`/);
+  assert.match(md, /What you reported doing then: Added position: sticky/);
+
+  // Still strict: a malformed log entry is refused, not carried.
+  const bad = await post({ ...v3, batchId: 'batch_fixture_0006', annotations: [{ ...first, logs: [{ kind: 'warn', message: 'x', count: 1, agoMs: 0 }] }] });
+  assert.equal(bad.status, 400);
+});
+
 const cli = join(dist, 'cli.js');
 const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const ourHooks = (settings) => settings.hooks.UserPromptSubmit.flatMap((g) => g.hooks).map((h) => h.command);

@@ -72,12 +72,14 @@ export async function sweepTmpShots(maxAgeMs = 3_600_000) {
   });
 }
 
-/** Panel thumbnails: one object URL per key, kept for the panel's lifetime. */
+/** Panel thumbnails: one object URL per key, kept for the panel's lifetime.
+ *  A `@version` suffix (`after:ann_x@<capturedAt>`) is part of the cache key
+ *  but not of the IndexedDB key, so a re-captured crop shows up fresh. */
 const urls = new Map<string, string>();
 export async function shotUrl(key: string): Promise<string | null> {
   const hit = urls.get(key);
   if (hit) return hit;
-  const blob = await getShot(key);
+  const blob = await getShot(key.split('@')[0]!);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   urls.set(key, url);

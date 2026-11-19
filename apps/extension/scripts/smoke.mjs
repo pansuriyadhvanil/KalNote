@@ -17,7 +17,9 @@ const localDay = (d = new Date()) =>
 const fx = JSON.parse(readFileSync(join(root, 'dev', 'fixtures.json'), 'utf8'));
 const byStatus = (s) => fx.history.find((h) => h.status === s).batchId;
 
-/** name → [fixture overrides, strings that must appear] */
+const charDham = { ...fx.page, url: 'https://example.com/packages/char-dham', title: 'Char Dham Yatra' };
+
+/** name → [fixture overrides, strings that must appear, buttons to click first (by text)] */
 const SCENARIOS = {
   first_run: [{ settings: { ...fx.settings, token: '' }, drafts: [], history: [], bridges: [] }, ['Bridge token', 'KalNote']],
   empty: [{ drafts: [], history: [] }, ['No notes yet', 'Annotate this page', 'kalki-travel-web']],
@@ -32,6 +34,14 @@ const SCENARIOS = {
   failed: [{ active: byStatus('failed') }, ['The bridge rejected your token.']],
   projects: [{}, ['example.com · 30 Oct 2026', 'today']],
   new_site: [{ current: { site: 'shop.example.org', projectId: null, suggestedName: 'shop.example.org · 30 Oct 2026' } }, ['shop.example.org · 30 Oct 2026', 'No notes yet']],
+  note_badges: [{}, ['4 errors', 'Match · 3', 'Follow-up']],
+  live_mode: [{ drafts: [], settings: { ...fx.settings, autoSend: true } }, ['Live mode is on', 'the moment you save it']],
+  review: [
+    { active: byStatus('done'), page: charDham },
+    ['Review changes', 'Claude says:', 'of 3 checked', 'Before', 'After', 'Looks right', 'Still wrong'],
+    ['Review changes'],
+  ],
+  review_progress: [{}, ['2/3 checked · 1 sent back'], ['History']],
 };
 
 // Each scenario needs a fresh module registry: re-run self per scenario.
@@ -47,7 +57,7 @@ if (!process.env.SMOKE_SCENARIO) {
 }
 
 const name = process.env.SMOKE_SCENARIO;
-const [over, expected] = SCENARIOS[name];
+const [over, expected, clicks = []] = SCENARIOS[name];
 const data = {
   drafts: fx.drafts,
   history: fx.history,
@@ -93,6 +103,8 @@ globalThis.chrome = {
           };
         case 'DISCOVER_BRIDGES':
           return { ok: true, data: { bridges: data.bridges, unauthorized: false } };
+        case 'RECHECK':
+          return { ok: true, data: { status: 'captured' } };
         default:
           return { ok: true, data: null };
       }
@@ -131,6 +143,15 @@ try {
   process.exit(1);
 }
 await new Promise((r) => setTimeout(r, 500));
+for (const label of clicks) {
+  const el = [...dom.window.document.querySelectorAll('button, [role="tab"]')].find((b) => b.textContent?.includes(label));
+  if (!el) errors.push(`no button "${label}" to click`);
+  else {
+    // Base UI tabs switch on pointerdown/mousedown; plain buttons on click.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, button: 0 }));
+  }
+  await new Promise((r) => setTimeout(r, 300));
+}
 console.error = originalError;
 
 const text = dom.window.document.body.textContent ?? '';

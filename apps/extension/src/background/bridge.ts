@@ -34,11 +34,15 @@ export async function discover(token: string): Promise<DiscoverResult> {
   return { bridges: known, unauthorized: results.includes('unauthorized') };
 }
 
-/** Bridges from 0.2.0 accept a batch's `project` name (older ones reject unknown fields). */
-export function takesProjectName(b: Bridge): boolean {
+/** Which optional wire fields a bridge accepts (its schema is strict: older
+ *  bridges reject a batch carrying fields they don't know). */
+export function bridgeCaps(b: Bridge): { project: boolean; v3: boolean } {
   const [major = 0, minor = 0] = b.version.split('.').map(Number);
-  return major > 0 || minor >= 2;
+  return { project: major > 0 || minor >= 2, v3: major > 0 || minor >= 3 };
 }
+
+/** Annotation fields added in bridge 0.3.0: page errors, reference, frame, follow-up. */
+export const V3_FIELDS = ['logs', 'reference', 'styleDiff', 'frameUrl', 'followUp'] as const;
 
 /**
  * The bridge the user's notes should go to, or a typed error explaining why

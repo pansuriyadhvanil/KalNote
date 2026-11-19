@@ -24,6 +24,8 @@ const current = fx.current as CurrentProject;
 const project = (id: string) => projects.find((p) => p.id === id)!;
 const NOW = Date.parse('2026-10-30T12:00:00Z');
 const entry = (status: HistoryEntry['status']) => history.find((h) => h.status === status)!;
+/** The page the "done" batch's notes are on, so Review can capture them. */
+const charDham = { ...fx.page, url: 'https://example.com/packages/char-dham', title: 'Char Dham Yatra' };
 
 // Grey placeholder "screenshots" so thumbnails render without IndexedDB.
 const shot = (id: string) =>
@@ -158,6 +160,24 @@ const VARIANTS: Variant[] = [
   { title: 'Rename dialog', extra: { notesInit: { initialDialog: { kind: 'rename', project: project('prj_fx_hero') } } } },
   { title: 'Delete project dialog', note: 'has notes', extra: { notesInit: { initialDialog: { kind: 'delete', project: project('prj_fx_today'), count: 10 } } } },
   { title: 'Move to', note: 'notes selected → Move to menu in the header row', extra: { notesInit: { initialSelected: ['ann_fx001', 'ann_fx002'] } } },
+  { title: 'Live mode', note: '⚡ on: notes go out on save', state: { drafts: [], settings: { ...settings, autoSend: true } } },
+  {
+    title: 'Review',
+    note: 'just opened: capturing after crops',
+    state: { page: charDham },
+    extra: { review: { entry: history.find((h) => h.batchId === 'kn_fixture_done')!, checks: { ann_fx009: 'captured', ann_fx010: 'checking' } } },
+  },
+  {
+    title: 'Review',
+    note: 'one looks right, one sent back',
+    state: { page: charDham },
+    extra: { review: { entry: history.find((h) => h.batchId === 'kn_fixture_reviewed')!, checks: { ann_fx010: 'not_found' } } },
+  },
+  {
+    title: 'Review',
+    note: 'notes are on another page',
+    extra: { review: { entry: history.find((h) => h.batchId === 'kn_fixture_done')!, checks: {} } },
+  },
 ];
 
 function SplashFrame() {

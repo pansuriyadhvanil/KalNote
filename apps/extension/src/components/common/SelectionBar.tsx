@@ -1,4 +1,4 @@
-import { CircleCheckIcon, SendIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
+import { CircleCheckIcon, ScanEyeIcon, SendIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
 import type { HistoryEntry } from '@kalnote/shared/messages';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -24,6 +24,7 @@ export function SelectionBar({
   onClear,
   onDismiss,
   onRetry,
+  onReview,
   onOpenSettings,
 }: {
   active: HistoryEntry | null;
@@ -37,6 +38,8 @@ export function SelectionBar({
   onClear: () => void;
   onDismiss: () => void;
   onRetry: (batchId: string) => void;
+  /** Open Review for a finished batch: before/after crops, and follow-ups. */
+  onReview: (batchId: string) => void;
   onOpenSettings: () => void;
 }) {
   // A fresh selection takes the bar back (except mid-send); the earlier batch
@@ -88,14 +91,18 @@ export function SelectionBar({
 
       case 'done':
         return (
-          <BarShell className='items-start'>
-            <CircleCheckIcon className='text-foreground mt-px size-4 shrink-0' />
-            <div className='min-w-0 flex-1 text-xs'>
-              <div className='font-medium'>Claude finished {notes}</div>
-              {active.summary && <div className='text-muted-foreground mt-0.5 line-clamp-3 leading-relaxed'>{active.summary}</div>}
+          <BarShell className='flex-col items-stretch gap-2'>
+            <div className='flex items-start gap-2'>
+              <CircleCheckIcon className='text-foreground mt-px size-4 shrink-0' />
+              <div className='min-w-0 flex-1 text-xs'>
+                <div className='font-medium'>Claude finished {notes}</div>
+                {active.summary && <div className='text-muted-foreground mt-0.5 line-clamp-3 leading-relaxed'>{active.summary}</div>}
+              </div>
+              <DismissButton onClick={onDismiss} />
             </div>
-            <Button variant='outline' size='sm' onClick={onDismiss}>
-              Done
+            {/* Claude saying "done" isn't proof: look at it before moving on. */}
+            <Button size='sm' className='w-full text-xs' onClick={() => onReview(active.batchId)}>
+              <ScanEyeIcon className='size-3.5' /> Review changes
             </Button>
           </BarShell>
         );

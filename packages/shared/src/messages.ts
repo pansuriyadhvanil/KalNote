@@ -57,7 +57,18 @@ export type HistoryEntry = {
   /** KalNote project the notes came from (the name outlives the project). */
   projectId?: string;
   projectName?: string;
+  /** After Claude finished: the user's verdict per annotation id. */
+  review?: Record<string, ReviewVerdict>;
+  /** Annotation id → batchId of the follow-up sent for it. */
+  followUps?: Record<string, string>;
+  /** Annotation id → when its "after" crop was taken (shot key: afterShotKey). */
+  afterShots?: Record<string, string>;
 };
+
+export type ReviewVerdict = 'ok' | 'again';
+
+/** Screenshot key for the "after" crop taken when reviewing a done batch. */
+export const afterShotKey = (annId: string) => `after:${annId}`;
 
 export type Bridge = Omit<BridgeHealth, 'ok' | 'name'>;
 
@@ -70,10 +81,22 @@ export type Settings = {
   /** …and Claude account (two sessions can share a folder). null: any account. */
   targetAccount: string | null;
   screenshots: boolean;
+  /** Attach the console errors and failed requests the page logged before each note. */
+  logs: boolean;
+  /** Live mode: every saved note is sent to Claude Code right away. */
+  autoSend: boolean;
   theme: ThemePref;
 };
 
-export const DEFAULT_SETTINGS: Settings = { token: '', targetCwd: null, targetAccount: null, screenshots: true, theme: 'system' };
+export const DEFAULT_SETTINGS: Settings = {
+  token: '',
+  targetCwd: null,
+  targetAccount: null,
+  screenshots: true,
+  logs: true,
+  autoSend: false,
+  theme: 'system',
+};
 
 export type PageInfo = { tabId: number | null; url: string; title: string; supported: boolean };
 
@@ -103,7 +126,7 @@ export type PanelRequest =
   | { type: 'SET_MODE'; on: boolean }
   | { type: 'UPDATE_DRAFT'; id: string; note: string }
   | { type: 'DELETE_DRAFTS'; ids: string[] }
-  | { type: 'FOCUS_ANNOTATION'; id: string }
+  | { type: 'FOCUS_ANNOTATION'; id: string } // a draft or a sent note
   | { type: 'SEND_BATCH'; ids: string[] }
   | { type: 'RESEND'; batchId: string } // new batchId, same notes
   | { type: 'RETRY'; batchId: string } // same batchId (idempotent on the bridge)
@@ -118,14 +141,22 @@ export type PanelRequest =
   | { type: 'RENAME_PROJECT'; id: string; name: string }
   | { type: 'DELETE_PROJECT'; id: string } // and its notes
   | { type: 'MOVE_DRAFTS'; ids: string[]; projectId: string }
-  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null; targetAccount: string | null };
+  | { type: 'SET_PROJECT_TARGET'; id: string; targetCwd: string | null; targetAccount: string | null }
+  /** Capture the "after" crop of a sent note (Review). */
+  | { type: 'RECHECK'; batchId: string; annId: string }
+  | { type: 'SET_REVIEW'; batchId: string; annId: string; verdict: ReviewVerdict | null }
+  /** "Still wrong": send the note again with what's wrong and the after crop. */
+  | { type: 'FOLLOW_UP'; batchId: string; annId: string; note: string };
+
+export type RecheckResult = { status: 'captured' | 'not_found' | 'other_page' | 'locked_page' };
 
 export type DiscoverResult = { bridges: Bridge[]; unauthorized: boolean };
 
 /** Content script → service worker. */
 export type ContentRequest =
   | { type: 'CS_READY' }
-  | { type: 'CAPTURE'; rect: Rect; viewport: { w: number; h: number } }
+  /** `force`: capture even with screenshots off (Review's after crop). */
+  | { type: 'CAPTURE'; rect: Rect; viewport: { w: number; h: number }; force?: boolean }
   | { type: 'SOURCE_HINT' }
   | { type: 'ANNOTATION_CREATED'; draft: DraftInput; shotId: string | null }
   | { type: 'MODE_OFF' };
@@ -136,9 +167,16 @@ export type CaptureResponse = { shotId: string | null };
 export type SourceHintResponse = { source: SourceHint | null };
 /** Reply to FOCUS: false means the note's target isn't on this page. */
 export type FocusResponse = { found: boolean };
+/** Reply to LOCATE: a temp crop of the note's target now, or why not. */
+export type LocateResponse = { shotId: string | null; found: boolean };
 
 /** Service worker → content script. Drafts reach the page via storage.onChanged. */
-export type ToContent = { type: 'PING' } | { type: 'SET_MODE'; on: boolean } | { type: 'FOCUS'; id: string };
+export type ToContent =
+  | { type: 'PING' }
+  | { type: 'SET_MODE'; on: boolean }
+  | { type: 'FOCUS'; id: string }
+  /** Find a note's target (draft or sent), scroll to it and crop it. */
+  | { type: 'LOCATE'; id: string };
 
 /** Storage keys (chrome.storage.local unless noted). */
 export const KEYS = {
@@ -153,6 +191,8 @@ export const KEYS = {
   /** chrome.storage.session, per tab. */
   mode: (tabId: number) => `mode:${tabId}`,
   focus: (tabId: number) => `focus:${tabId}`,
+  /** chrome.storage.session, per tab: frameId → page key of each iframe running the content script. */
+  frames: (tabId: number) => `frames:${tabId}`,
 } as const;
 
 /** The page a draft belongs to: origin + path + query, plus the hash only for

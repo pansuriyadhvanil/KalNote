@@ -59,11 +59,13 @@ export function setMode(tabId: number, on: boolean) {
   return on ? chrome.storage.session.set({ [k]: true }) : chrome.storage.session.remove(k);
 }
 
-export async function takeFocus(tabId: number): Promise<string | null> {
+/** The tab's pending focus, taken only if `accept` says this caller (frame) owns it. */
+export async function takeFocus(tabId: number, accept: (id: string) => Promise<boolean> = async () => true): Promise<string | null> {
   const k = KEYS.focus(tabId);
   const id = (await chrome.storage.session.get(k))[k] as string | undefined;
-  if (id) await chrome.storage.session.remove(k);
-  return id ?? null;
+  if (!id || !(await accept(id))) return null;
+  await chrome.storage.session.remove(k);
+  return id;
 }
 
 export class PanelError extends Error {

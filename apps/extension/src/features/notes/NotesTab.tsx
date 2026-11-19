@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MousePointerClickIcon } from 'lucide-react';
+import { MousePointerClickIcon, ZapIcon } from 'lucide-react';
 import type { AnnotationKind } from '@kalnote/shared/schema';
 import {
   autoProjectName,
@@ -43,6 +43,8 @@ export type NotesTabProps = {
   drafts: Draft[];
   pageUrl: string;
   mode: boolean;
+  /** Live mode: notes are sent as soon as they're saved. */
+  live?: boolean;
   active: HistoryEntry | null;
   blockedReason: string | null;
   now?: number;
@@ -62,6 +64,7 @@ export type NotesTabProps = {
   onCopy: (ids: string[]) => Promise<void> | void;
   onDismissActive: () => void;
   onRetry: (batchId: string) => void;
+  onReview: (batchId: string) => void;
   onOpenSettings: () => void;
   onSelectProject: (id: string) => void;
   /** `auto`: today's automatic project for the site. `moveIds`: notes to move into it. */
@@ -185,6 +188,7 @@ export function NotesTab(p: NotesTabProps) {
       onClear={() => setPicked(new Set())}
       onDismiss={p.onDismissActive}
       onRetry={p.onRetry}
+      onReview={p.onReview}
       onOpenSettings={p.onOpenSettings}
     />
   );
@@ -196,13 +200,15 @@ export function NotesTab(p: NotesTabProps) {
         {projectBar}
         <EmptyState
           className='my-auto'
-          icon={<MousePointerClickIcon />}
-          title='No notes yet'
+          icon={p.live ? <ZapIcon /> : <MousePointerClickIcon />}
+          title={p.live ? 'Live mode is on' : 'No notes yet'}
           body={
             <>
               Turn on <span className='text-foreground font-medium'>Annotate</span>, then click an element, select text, or
               Shift-drag a region on the page.
-              {name ? (
+              {p.live ? (
+                ' Each note goes to Claude Code the moment you save it; this bar shows how it’s going.'
+              ) : name ? (
                 <>
                   {' '}
                   Notes go into <span className='text-foreground font-medium'>{name}</span> until you send them.

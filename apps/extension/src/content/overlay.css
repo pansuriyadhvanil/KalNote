@@ -77,6 +77,19 @@
   color: var(--coral);
   font-weight: 600;
 }
+/* Picking the element a note should match (Alt+click / Match…). */
+.hover.ref {
+  border: 2px dashed #3b7cf0;
+  background: rgb(59 124 240 / 0.1);
+}
+.tag.ref b {
+  color: #9cc0ff;
+}
+.tag.ref b::before {
+  content: 'match → ';
+  color: var(--paper);
+  font-weight: 400;
+}
 
 /* Region drag */
 .region {
@@ -269,6 +282,18 @@
 .pill button:hover {
   background: #4c4f4d;
 }
+.pill .freeze::after {
+  content: ' F';
+  font: 600 9px/1 ui-monospace, monospace;
+  opacity: 0.6;
+}
+.pill .freeze.on {
+  background: #9cc0ff;
+  color: var(--forest);
+}
+.pill .freeze.on::before {
+  content: '❄ ';
+}
 
 /* Composer */
 .composer {
@@ -325,10 +350,54 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.shot {
-  flex: none;
+/* What else rides along with the note: screenshot, page errors, reference. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: -2px 0 8px;
+}
+.meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f0f0f2;
   color: #646866;
-  font-size: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.meta .errs {
+  background: #fde8e8;
+  color: #b42323;
+  cursor: help;
+}
+.meta .ref {
+  background: #e7f0ff;
+  color: #1f4fa8;
+  min-width: 0;
+}
+.meta .ref code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 10.5px/16px ui-monospace, 'Cascadia Code', Menlo, monospace;
+}
+.meta .ref button {
+  all: unset;
+  cursor: pointer;
+  flex: none;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 14px;
+  opacity: 0.7;
+}
+.meta .ref button:hover {
+  opacity: 1;
 }
 textarea {
   display: block;
@@ -390,12 +459,23 @@ textarea.invalid {
   color: #8b8e8c;
   font-size: 11px;
 }
-/* DOM order is Save, Cancel (Tab hits Save first); shown as Cancel, Save. */
+/* DOM order is Save, Cancel, Match (Tab hits Save first); shown as Match, keys, Cancel, Save. */
 .foot .ghost {
   order: 1;
 }
 .foot .primary {
   order: 2;
+}
+.foot .match {
+  order: -1;
+  padding: 5px 7px;
+  color: #1f4fa8;
+}
+.foot .match.armed {
+  background: #e7f0ff;
+}
+.meta[hidden] {
+  display: none;
 }
 .btn {
   all: unset;
