@@ -1,6 +1,7 @@
 import { dedupeLogs, type FoldedLog } from '@kalnote/shared/diff';
 import {
   DEFAULT_SETTINGS,
+  isSpatial,
   KEYS,
   pageKey,
   type Settings,
@@ -10,6 +11,7 @@ import {
   type Draft,
   type FocusResponse,
   type LocateResponse,
+  type PageLog,
   type PageNotes,
   type PanelResponse,
   type SourceHintResponse,
@@ -47,10 +49,31 @@ let sentHere: Draft[] = [];
 let suggest: string[] = [];
 let settings: Settings = DEFAULT_SETTINGS;
 const readSettings = (v: unknown) => ({ ...DEFAULT_SETTINGS, ...((v as Partial<Settings> | undefined) ?? {}) });
+/** Tells the page-world recorder whether to keep every log line and request (errors are always kept). */
+const sendConfig = () => document.dispatchEvent(new CustomEvent('kalnote:config', { detail: JSON.stringify({ capture: settings.pageLog }) }));
 const settingsReady = chrome.storage.local
   .get(KEYS.settings)
-  .then((r) => (settings = readSettings(r[KEYS.settings])))
+  .then((r) => {
+    settings = readSettings(r[KEYS.settings]);
+    if (!settings.pageLog) sendConfig();
+  })
   .catch(() => {});
+
+/** The Page tab's question, passed to the page-world recorder (answered synchronously). */
+function pageLog(since: number, pageId: string | null): PageLog | null {
+  let out: PageLog | null = null;
+  const on = (e: Event) => {
+    try {
+      out = JSON.parse(String((e as CustomEvent).detail)) as PageLog;
+    } catch {
+      /* garbage: treat as no recorder */
+    }
+  };
+  document.addEventListener('kalnote:log', on);
+  document.dispatchEvent(new CustomEvent('kalnote:log?', { detail: JSON.stringify({ since, pageId }) }));
+  document.removeEventListener('kalnote:log', on);
+  return out; // null: no recorder here (the page was open before KalNote was installed)
+}
 
 /**
  * Notes live in the extension's IndexedDB, which a content script can't open:
@@ -174,7 +197,8 @@ const overlay = new Overlay({
   },
 });
 
-const showDrafts = () => overlay.setDrafts(all.filter((d) => mine(d)));
+/** Pins and highlights: only notes that are a place on the page (not console/network ones). */
+const showDrafts = () => overlay.setDrafts(all.filter((d) => mine(d) && isSpatial(d.kind)));
 
 
 const samePath = (a: string, b: string) => {
@@ -192,7 +216,7 @@ async function noteHere(id: string): Promise<Draft | null> {
   onRoute(); // in case the URL changed without an event we listen to
   await notes();
   const d = all.find((x) => x.id === id) ?? sentHere.find((x) => x.id === id);
-  if (!d || (!isTop && !d.frameUrl) || (isTop && d.frameUrl)) return null;
+  if (!d || !isSpatial(d.kind) || (!isTop && !d.frameUrl) || (isTop && d.frameUrl)) return null; // console/network notes aren't a place here
   // Sites rewrite their query/hash after load (tracking params, locale, anchors):
   // same path with the target actually present still counts as this page.
   const url = noteUrl(d);
@@ -230,6 +254,10 @@ const onMessage = (msg: ToContent, _sender: chrome.runtime.MessageSender, reply:
     return true; // async reply
   }
   if (msg.type === 'NOTES_CHANGED' && notesLoaded) void loadNotes();
+  if (msg.type === 'PAGE_LOG') {
+    reply(pageLog(msg.since, msg.pageId));
+    return false;
+  }
   if (msg.type === 'SET_MODE') {
     overlay.setMode(msg.on);
     if (msg.on) void notes();
@@ -240,7 +268,11 @@ const onMessage = (msg: ToContent, _sender: chrome.runtime.MessageSender, reply:
 
 /** Settings stay in chrome.storage (small, and readable from here). */
 const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-  if (area === 'local' && KEYS.settings in changes) settings = readSettings(changes[KEYS.settings]!.newValue);
+  if (area === 'local' && KEYS.settings in changes) {
+    const was = settings.pageLog;
+    settings = readSettings(changes[KEYS.settings]!.newValue);
+    if (settings.pageLog !== was) sendConfig();
+  }
 };
 
 // SPA navigations (pushState/replaceState/back) without a page load.

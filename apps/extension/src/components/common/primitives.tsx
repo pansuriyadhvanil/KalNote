@@ -73,6 +73,8 @@ const KIND_STYLE: Record<AnnotationKind, { label: string; className: string }> =
   element: { label: 'Element', className: 'bg-coral-soft text-foreground' },
   text: { label: 'Text', className: 'bg-mint-soft text-foreground' },
   region: { label: 'Region', className: 'bg-gold-soft text-foreground' },
+  console: { label: 'Console', className: 'bg-destructive/10 text-destructive' },
+  network: { label: 'Network', className: 'bg-sky-500/12 text-sky-800 dark:text-sky-300' },
 };
 
 export function KindBadge({ kind, className }: { kind: AnnotationKind; className?: string }) {

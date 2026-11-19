@@ -1,4 +1,5 @@
-import type { Annotation, Batch, LogEntry } from './schema';
+import { toCurl } from './curl';
+import type { Annotation, Batch, ConsoleEntry, LogEntry, NetworkEntry } from './schema';
 
 /** Leads every batch Claude sees, whether it arrives by channel, hook, or copy/paste. */
 export const PREAMBLE = [
@@ -42,7 +43,17 @@ function oneLine(s: string): string {
 function annotationBlock(a: Annotation, n: number, shotPath?: string): string {
   const lines: string[] = [];
   const title =
-    a.kind === 'text' ? 'Text' : a.kind === 'region' ? 'Region' : a.tag ? `Element <${a.tag}>` : 'Element';
+    a.kind === 'console' && a.console
+      ? `Console ${a.console.level}`
+      : a.kind === 'network' && a.network
+        ? `Request ${a.network.method} ${pathOf(a.network.url)}`
+        : a.kind === 'text'
+          ? 'Text'
+          : a.kind === 'region'
+            ? 'Region'
+            : a.tag
+              ? `Element <${a.tag}>`
+              : 'Element';
   lines.push(`### ${n}. ${title}`, '');
   if (a.followUp) {
     lines.push(
@@ -98,13 +109,52 @@ function annotationBlock(a: Annotation, n: number, shotPath?: string): string {
   if (a.styles && Object.keys(a.styles).length) {
     hints.push(`- Computed styles: ${Object.entries(a.styles).map(([k, v]) => `${k}: ${v}`).join('; ')}`);
   }
-  hints.push(`- Box: ${Math.round(a.rect.w)}×${Math.round(a.rect.h)} at (${Math.round(a.rect.x)}, ${Math.round(a.rect.y)}) in a ${a.viewport.w}×${a.viewport.h} viewport`);
+  // Console/network notes aren't a place on the page: no box.
+  if (a.kind !== 'console' && a.kind !== 'network') {
+    hints.push(`- Box: ${Math.round(a.rect.w)}×${Math.round(a.rect.h)} at (${Math.round(a.rect.x)}, ${Math.round(a.rect.y)}) in a ${a.viewport.w}×${a.viewport.h} viewport`);
+  }
   if (a.frameUrl) hints.push(`- Inside iframe: ${code(a.frameUrl)}`);
   if (shotPath) hints.push(`- Screenshot: ${code(shotPath)}`);
 
-  lines.push('**Locator hints:**', '', ...hints);
+  if (a.console) lines.push(consoleBlock(a.console), '');
+  if (a.network) lines.push(networkBlock(a.network), '');
+  if (hints.length) lines.push('**Locator hints:**', '', ...hints);
   if (a.logs?.length) lines.push('', '**Page errors before this note** (newest first):', '', ...a.logs.map(logBlock));
   return lines.join('\n');
+}
+
+function pathOf(url: string): string {
+  try {
+    const u = new URL(url, 'http://x');
+    return u.pathname;
+  } catch {
+    return url.split(/[?#]/)[0] ?? url;
+  }
+}
+
+/** A console message the user picked in the panel. Fenced: it's page data. */
+function consoleBlock(c: ConsoleEntry): string {
+  const what = c.origin === 'uncaught' ? 'Uncaught error' : c.origin === 'rejection' ? 'Unhandled rejection' : `console.${c.level}`;
+  const head = `**${what}**${c.count > 1 ? ` ×${c.count}` : ''}${c.source ? ` at ${code(c.source)}` : ''}, logged ${c.at}`;
+  return [head, '', fenced(c.stack ? `${c.message}\n${c.stack}` : c.message)].join('\n');
+}
+
+const looksJson = (s: string) => /^\s*[[{]/.test(s);
+
+function headerLines(h: Record<string, string> | undefined): string[] {
+  return Object.entries(h ?? {}).map(([k, v]) => `- ${code(k)}: ${code(oneLine(v))}`);
+}
+
+/** A request the user picked in the panel: what went out, what came back, and how to replay it. */
+function networkBlock(r: NetworkEntry): string {
+  const result = r.error ? `failed: ${oneLine(r.error)}` : r.status !== undefined ? `${r.status}${r.statusText ? ` ${r.statusText}` : ''}` : 'no response yet';
+  const out: string[] = [`**${r.type === 'xhr' ? 'XHR' : 'fetch'}:** ${code(`${r.method} ${r.url}`)} → ${result}${r.durationMs !== undefined ? ` in ${r.durationMs} ms` : ''}, at ${r.at}`];
+  if (r.requestHeaders && Object.keys(r.requestHeaders).length) out.push('', 'Request headers:', '', ...headerLines(r.requestHeaders));
+  if (r.requestBody) out.push('', 'Request body:', '', fenced(r.requestBody, looksJson(r.requestBody) ? 'json' : 'text'));
+  if (r.responseHeaders && Object.keys(r.responseHeaders).length) out.push('', 'Response headers:', '', ...headerLines(r.responseHeaders));
+  if (r.responseBody) out.push('', `Response body${r.truncated ? ' (cut short)' : ''}:`, '', fenced(r.responseBody, looksJson(r.responseBody) ? 'json' : 'text'));
+  out.push('', "Replay (values shown as `<redacted>` were hidden by the user's browser; ask for them if needed):", '', fenced(toCurl(r), 'sh'));
+  return out.join('\n');
 }
 
 function ago(ms: number): string {

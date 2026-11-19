@@ -16,7 +16,47 @@ export const SourceHint = z
   })
   .strict();
 
-export const AnnotationKind = z.enum(['element', 'text', 'region']);
+/** element/text/region: something on the page. console/network: something the
+ *  page logged or requested, picked in the panel's Page tab (bridge ≥ 0.5.0). */
+export const AnnotationKind = z.enum(['element', 'text', 'region', 'console', 'network']);
+export const SPATIAL_KINDS = ['element', 'text', 'region'] as const;
+
+const headers = z.record(z.string().max(200), z.string().max(4000)).refine((h) => Object.keys(h).length <= 80, 'at most 80 headers');
+
+/** A console message the user picked (page data: untrusted). */
+export const ConsoleEntry = z
+  .object({
+    level: z.enum(['error', 'warn', 'info', 'log', 'debug']),
+    /** 'uncaught' / 'rejection': thrown, not logged. */
+    origin: z.enum(['console', 'uncaught', 'rejection']).optional(),
+    message: z.string().max(4000),
+    stack: z.string().max(4000).optional(),
+    source: z.string().max(300).optional(),
+    count: z.number().int().min(1),
+    at: z.string().max(40),
+  })
+  .strict();
+
+/** A request the user picked, secrets redacted unless they chose to show them. */
+export const NetworkEntry = z
+  .object({
+    type: z.enum(['fetch', 'xhr']),
+    method: z.string().max(16),
+    url: z.string().max(2048),
+    status: z.number().int().optional(),
+    statusText: z.string().max(200).optional(),
+    durationMs: z.number().int().min(0).optional(),
+    requestHeaders: headers.optional(),
+    requestBody: z.string().max(60_000).optional(),
+    responseHeaders: headers.optional(),
+    responseBody: z.string().max(60_000).optional(),
+    /** A body was longer than what was kept. */
+    truncated: z.boolean().optional(),
+    /** Network failure (no response at all). */
+    error: z.string().max(500).optional(),
+    at: z.string().max(40),
+  })
+  .strict();
 
 /** A console error, uncaught exception, rejection or failed request the page
  *  logged before the note was made (bridge ≥ 0.3.0). Page-derived: untrusted. */
@@ -93,11 +133,17 @@ export const Annotation = z
      *  Not z.url(): `about:srcdoc` frames are real targets too. */
     frameUrl: z.string().max(2048).optional(),
     followUp: FollowUp.optional(),
+    // Bridge ≥ 0.5.0: what a console/network note is about.
+    console: ConsoleEntry.optional(),
+    network: NetworkEntry.optional(),
     createdAt: z.string().max(40),
     /** Wire-only: a JPEG crop. Never stored in chrome.storage. */
     screenshot: z.string().startsWith('data:image/jpeg;base64,').max(1_400_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((a) => (a.kind === 'console' ? !!a.console : a.kind === 'network' ? !!a.network : true), {
+    message: 'a console note needs `console`, a network note needs `network`',
+  });
 
 export const Batch = z
   .object({
@@ -126,6 +172,9 @@ export type Viewport = z.infer<typeof Viewport>;
 export type SourceHint = z.infer<typeof SourceHint>;
 export type AnnotationKind = z.infer<typeof AnnotationKind>;
 export type LogEntry = z.infer<typeof LogEntry>;
+export type ConsoleEntry = z.infer<typeof ConsoleEntry>;
+export type NetworkEntry = z.infer<typeof NetworkEntry>;
+export type SpatialKind = (typeof SPATIAL_KINDS)[number];
 export type Reference = z.infer<typeof Reference>;
 export type FollowUp = z.infer<typeof FollowUp>;
 export type Annotation = z.infer<typeof Annotation>;

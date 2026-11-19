@@ -27,6 +27,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'element', label: 'Element' },
   { key: 'text', label: 'Text' },
   { key: 'region', label: 'Region' },
+  { key: 'console', label: 'Console' },
+  { key: 'network', label: 'Network' },
 ];
 
 function pathOf(url: string) {
@@ -97,7 +99,7 @@ export function NotesTab(p: NotesTabProps) {
   const selected = useMemo(() => new Set(drafts.filter((d) => picked.has(d.id)).map((d) => d.id)), [drafts, picked]);
 
   const counts = useMemo(() => {
-    const c: Record<Filter, number> = { all: drafts.length, page: 0, element: 0, text: 0, region: 0 };
+    const c: Record<Filter, number> = { all: drafts.length, page: 0, element: 0, text: 0, region: 0, console: 0, network: 0 };
     for (const d of drafts) {
       c[d.kind]++;
       if (d.pageUrl === p.pageUrl) c.page++;
@@ -235,7 +237,7 @@ export function NotesTab(p: NotesTabProps) {
       {projectBar}
 
       <div className='flex gap-1 overflow-x-auto px-3 pt-2 pb-0.5'>
-        {FILTERS.map((f) => (
+        {FILTERS.filter((f) => (f.key !== 'console' && f.key !== 'network') || counts[f.key] > 0).map((f) => (
           <FilterChip key={f.key} active={filter === f.key} count={counts[f.key]} onClick={() => setFilter(f.key)}>
             {f.label}
           </FilterChip>

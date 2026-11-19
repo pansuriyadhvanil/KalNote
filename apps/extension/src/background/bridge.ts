@@ -37,9 +37,9 @@ export async function discover(token: string): Promise<DiscoverResult> {
 
 /** Which optional wire fields a bridge accepts (its schema is strict: older
  *  bridges reject a batch carrying fields they don't know). */
-export function bridgeCaps(b: Bridge): { project: boolean; v3: boolean; v4: boolean } {
+export function bridgeCaps(b: Bridge): { project: boolean; v3: boolean; v4: boolean; v5: boolean } {
   const [major = 0, minor = 0] = b.version.split('.').map(Number);
-  return { project: major > 0 || minor >= 2, v3: major > 0 || minor >= 3, v4: major > 0 || minor >= 4 };
+  return { project: major > 0 || minor >= 2, v3: major > 0 || minor >= 3, v4: major > 0 || minor >= 4, v5: major > 0 || minor >= 5 };
 }
 
 /** Annotation fields added in bridge 0.3.0: page errors, reference, frame, follow-up. */

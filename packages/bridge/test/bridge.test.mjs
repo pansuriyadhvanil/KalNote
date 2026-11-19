@@ -277,6 +277,55 @@ test('0.3 fields: page errors, reference, frame and follow-up reach Claude as th
   assert.equal(bad.status, 400);
 });
 
+test('0.5: console and network notes picked in the panel reach Claude with bodies and a replay', async () => {
+  const [first] = fixture.annotations;
+  const base = { ...first, rect: { x: 0, y: 0, w: 0, h: 0 }, screenshot: undefined, findBy: undefined, selector: undefined, openTag: undefined, tag: undefined, elementText: undefined, styles: undefined };
+  const v5 = {
+    ...fixture,
+    batchId: 'batch_fixture_0007',
+    annotations: [
+      {
+        ...base,
+        id: 'ann_con1',
+        kind: 'console',
+        note: 'This appears every time the cart opens',
+        console: { level: 'error', origin: 'uncaught', message: "TypeError: Cannot read properties of undefined (reading 'price')", stack: 'at Cart (src/Cart.tsx:42:9)', source: 'src/Cart.tsx:42', count: 3, at: '2026-11-19T10:00:00.000Z' },
+      },
+      {
+        ...base,
+        id: 'ann_net1',
+        kind: 'network',
+        note: 'Checkout fails',
+        network: {
+          type: 'fetch',
+          method: 'POST',
+          url: 'http://localhost:5173/api/checkout?coupon=SAVE10',
+          status: 500,
+          statusText: 'Internal Server Error',
+          durationMs: 182,
+          requestHeaders: { 'content-type': 'application/json', authorization: '<redacted>' },
+          requestBody: '{"items":[{"id":7,"qty":2}]}',
+          responseBody: '{"error":"price is null"}',
+          at: '2026-11-19T10:00:01.000Z',
+        },
+      },
+    ].map((a) => JSON.parse(JSON.stringify(a))), // drop the undefineds
+  };
+  assert.equal((await post(v5)).status, 202);
+  const md = readFileSync(join(inbox(v5.batchId), 'content.md'), 'utf8');
+  assert.match(md, /### 1\. Console error/);
+  assert.match(md, /\*\*Uncaught error\*\* ×3 at `src\/Cart\.tsx:42`/);
+  assert.match(md, /### 2\. Request POST \/api\/checkout/);
+  assert.match(md, /`POST http:\/\/localhost:5173\/api\/checkout\?coupon=SAVE10` → 500 Internal Server Error in 182 ms/);
+  assert.match(md, /```json\n\{"error":"price is null"\}\n```/);
+  assert.match(md, /```sh\ncurl 'http:\/\/localhost:5173\/api\/checkout\?coupon=SAVE10' \\\n  -X POST/);
+  assert.doesNotMatch(md, /Box: 0×0/, 'log notes have no box');
+
+  // A network note without its request is refused, not carried.
+  const bad = { ...v5, batchId: 'batch_fixture_0008', annotations: [{ ...v5.annotations[1], network: undefined }] };
+  assert.equal((await post(JSON.parse(JSON.stringify(bad)))).status, 400);
+});
+
 test('health tells sessions apart: session id, Claude pid, start time and git branch', async () => {
   const h = (await http('GET', '/health')).json;
   assert.match(h.sessionId, /^[\w-]{8,64}$/);

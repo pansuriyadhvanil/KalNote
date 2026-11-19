@@ -212,6 +212,13 @@ async function deliver(entry: HistoryEntry, opts: DeliverOpts = {}): Promise<His
     if (opts.session?.remember && target.sessionId) await pinSession(project ?? null, target.sessionId);
     next = { ...next, cwd: target.cwd, project: target.project, port: target.port, projectName, sessionId: target.sessionId };
     const caps = bridgeCaps(target);
+    // Never strip a console/network note's content for an old bridge: say what to do instead.
+    if (!caps.v5 && entry.annotations.some((a) => a.kind === 'console' || a.kind === 'network')) {
+      throw new PanelError(
+        `${target.project} runs KalNote bridge ${target.version}; console and network notes need 0.5. Restart Claude Code there (after updating kalnote) to send them.`,
+        'old_bridge',
+      );
+    }
     const batch: Batch = {
       schemaVersion: 1,
       batchId: entry.batchId,

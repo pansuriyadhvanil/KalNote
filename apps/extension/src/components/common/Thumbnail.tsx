@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CropIcon, TextCursorIcon, MousePointerClickIcon } from 'lucide-react';
+import { CropIcon, GlobeIcon, MousePointerClickIcon, TerminalIcon, TextCursorIcon } from 'lucide-react';
 import type { AnnotationKind } from '@kalnote/shared/schema';
 import { cn } from '@/lib/utils';
 
 export type ShotLoader = (id: string) => Promise<string | null>;
 
-const ICON = { element: MousePointerClickIcon, text: TextCursorIcon, region: CropIcon };
+const ICON = { element: MousePointerClickIcon, text: TextCursorIcon, region: CropIcon, console: TerminalIcon, network: GlobeIcon };
 
 /** 40px crop preview. Screenshots live in IndexedDB, so they are loaded
  *  lazily through `load`. Falls back to a kind icon when there's no shot. */

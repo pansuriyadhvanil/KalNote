@@ -77,6 +77,55 @@ export type HistoryEntry = {
 
 export type ReviewVerdict = 'ok' | 'again';
 
+// ---------- Page tab: what the page logged and requested (in the tab's memory only) ----------
+
+/** One console line as the page-world recorder keeps it. `seq` grows with every change. */
+export type PageConsole = {
+  id: number;
+  seq: number;
+  level: 'error' | 'warn' | 'info' | 'log' | 'debug';
+  origin: 'console' | 'uncaught' | 'rejection';
+  message: string;
+  stack?: string;
+  source?: string;
+  /** Date.now() */
+  at: number;
+};
+
+/** One fetch/XHR. Recorded when it starts and updated (new `seq`) when it ends. */
+export type PageRequest = {
+  id: number;
+  seq: number;
+  type: 'fetch' | 'xhr';
+  method: string;
+  url: string;
+  status?: number;
+  statusText?: string;
+  durationMs?: number;
+  /** Bytes of the response body (when known). */
+  size?: number;
+  requestHeaders?: Record<string, string>;
+  requestBody?: string;
+  responseHeaders?: Record<string, string>;
+  responseBody?: string;
+  truncated?: boolean;
+  error?: string;
+  pending?: boolean;
+  at: number;
+};
+
+/** The recorder's answer to "what's new since `since`?". A new `pageId` means the page reloaded. */
+export type PageLog = { pageId: string; capture: boolean; console: PageConsole[]; network: PageRequest[] };
+
+/** An item picked in the Page tab to become a note. `reveal`: send its values unredacted. */
+export type PageItem =
+  | { kind: 'console'; entry: PageConsole; count: number; reveal?: boolean }
+  | { kind: 'network'; entry: PageRequest; reveal?: boolean };
+
+/** A note that is a place on the page (element/text/region), not a console line or request.
+ *  Here, not in schema.ts, so content scripts don't pull zod in for it. */
+export const isSpatial = (kind: string): boolean => kind === 'element' || kind === 'text' || kind === 'region';
+
 /** Screenshot key for the "after" crop taken when reviewing a done batch. */
 export const afterShotKey = (annId: string) => `after:${annId}`;
 
@@ -97,6 +146,8 @@ export type Settings = {
   logs: boolean;
   /** Live mode: every saved note is sent to Claude Code right away. */
   autoSend: boolean;
+  /** Record every console line and request for the Page tab (errors are always kept). */
+  pageLog: boolean;
   theme: ThemePref;
 };
 
@@ -107,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenshots: true,
   logs: true,
   autoSend: false,
+  pageLog: true,
   theme: 'system',
 };
 
@@ -132,6 +184,8 @@ export type ErrorKind =
   | 'ambiguous_session'
   /** The note changed in another window since this one read it. */
   | 'conflict'
+  /** Console/network notes need bridge 0.5: that session runs an older one. */
+  | 'old_bridge'
   | 'generic';
 
 export type PanelResponse<T> = { ok: true; data: T } | { ok: false; error: string; kind: ErrorKind };
@@ -207,7 +261,9 @@ export type ToContent =
   | { type: 'SET_MODE'; on: boolean }
   | { type: 'FOCUS'; id: string }
   /** Find a note's target (draft or sent), scroll to it and crop it. */
-  | { type: 'LOCATE'; id: string };
+  | { type: 'LOCATE'; id: string }
+  /** Page tab: what the page logged/requested since `since` (PageLog). */
+  | { type: 'PAGE_LOG'; since: number; pageId: string | null };
 
 /** Storage keys (chrome.storage.local unless noted). Notes, sent batches and
  *  projects are in IndexedDB since 0.4 (apps/extension/src/lib/db.ts). */
