@@ -11,7 +11,7 @@
     "dev:ext": "node apps/extension/scripts/dev.mjs",
     "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/bridge && tsc --noEmit -p apps/extension",
     "test": "npm run test:shared && npm run build:bridge && node --test packages/bridge/test/bridge.test.mjs",
-    "smoke": "node apps/extension/scripts/smoke.mjs && node apps/extension/scripts/recorder.mjs",
+    "smoke": "node apps/extension/scripts/smoke.mjs && node apps/extension/scripts/recorder.mjs && node apps/extension/scripts/focus.mjs",
     "verify": "npm run typecheck && npm run test:shared && npm run build && node --test packages/bridge/test/bridge.test.mjs && npm run smoke",
     "fixtures": "vite -c apps/extension/vite.config.ts --open /dev/fixtures.html",
     "token": "node packages/bridge/dist/cli.js token",

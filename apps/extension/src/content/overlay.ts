@@ -34,6 +34,8 @@ const BLOCKED = ['click', 'auxclick', 'dblclick', 'contextmenu', 'dragstart', 's
  *  popovers that close on "pointer left" / "focus lost" stay open. */
 const HOLD_OPEN = ['pointerout', 'pointerleave', 'mouseout', 'mouseleave', 'focusout', 'blur', 'visibilitychange'] as const;
 
+const FOCUS_EVENTS = ['focusin', 'focusout', 'focus', 'blur'] as const;
+
 const editable = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement);
 const frames = (n = 2) => new Promise<void>((r) => (n <= 0 ? r() : requestAnimationFrame(() => frames(n - 1).then(r))));
@@ -200,6 +202,7 @@ export class Overlay {
     bind('keydown', this.onKey);
     bind('keyup', this.onKeyUp);
     bind('mouseout', this.onLeave);
+    for (const t of FOCUS_EVENTS) bind(t, this.guardFocus);
     for (const t of BLOCKED) bind(t, this.block);
     bind('scroll', this.schedule, { capture: true, passive: true });
     bind('resize', this.schedule, { passive: true });
@@ -216,10 +219,38 @@ export class Overlay {
     e.stopImmediatePropagation();
   };
 
-  /** Page handlers don't see the press, but its default (text selection) runs. */
+  /** Page handlers don't see the press, but its default (text selection) runs,
+   *  except on form fields: pressing one to annotate it must not focus it or
+   *  put a caret in it, or the note's keystrokes would land there. */
   private swallow = (e: Event) => {
-    if (!this.fromUI(e)) e.stopImmediatePropagation();
+    if (this.fromUI(e)) return;
+    e.stopImmediatePropagation();
+    if (e.type === 'mousedown' && editable(e.composedPath()[0] ?? null)) e.preventDefault();
   };
+
+  /**
+   * Focus moving into our UI is invisible to the page. Modals, drawers and
+   * popovers trap focus with a document-level focusin/focusout listener and
+   * pull it straight back to their own fields when it leaves for something
+   * outside them, like the composer, so the note box could never be typed in.
+   * Window capture runs before any document listener, so the trap never
+   * hears about it. If a page still takes focus back while a note is open
+   * (some traps poll), the textarea takes it again, a few times at most.
+   */
+  private guardFocus = (e: FocusEvent) => {
+    const intoUI = this.fromUI(e) || (!!this.host && e.relatedTarget === this.host);
+    if (intoUI) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.type !== 'focusin' || !this.composer || this.refocused >= 3) return;
+    const ta = this.composer.querySelector('textarea');
+    if (!ta) return;
+    this.refocused++;
+    setTimeout(() => this.composer && ta.focus({ preventScroll: true }), 0);
+  };
+  /** Times the composer took focus back from the page (guardFocus). */
+  private refocused = 0;
 
   /** Pointer left the page (e.g. into the side panel): drop the stale hover box. */
   private onLeave = (e: MouseEvent) => {
@@ -966,6 +997,7 @@ export class Overlay {
 
     this.layer.append(box);
     this.composer = box;
+    this.refocused = 0;
     // Opens below the target if it fits, else above, on screen. After that it
     // keeps this offset from the target, so it scrolls with the page.
     const r = this.pickedRect() ?? rect;
