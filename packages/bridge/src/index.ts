@@ -1,17 +1,30 @@
-import { basename } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { listen } from './http';
-import { accountName, ensureToken, projectDir, Store } from './store';
+import { accountName, ensureToken, gitBranch, projectDir, pruneSessions, Store, touchOwner, writeOwner, type Owner } from './store';
 import { VERSION } from './version';
 
 // stdout is the MCP transport. Everything human-readable goes to stderr.
 const log = (...args: unknown[]) => console.error('[kalnote]', ...args);
 
 const project = projectDir();
-const store = new Store(project);
 const token = ensureToken();
+
+/** This session: its own inbox, so a second Claude session in the same folder never sees its batches. */
+const owner: Owner = {
+  sessionId: randomUUID(),
+  claudePid: Number(process.env.CLAUDE_PID) || null,
+  claudeSessionId: process.env.CLAUDE_CODE_SESSION_ID || null,
+  account: accountName(),
+  startedAt: new Date().toISOString(),
+};
+if (!owner.claudePid) log('CLAUDE_PID not set: the prompt hook will only deliver while this is the only session in the folder');
+const store = new Store(project, owner.sessionId);
+pruneSessions(project, owner.sessionId);
 
 /** Flips to true the first time Claude acks a batch nothing else delivered,
  *  which proves the channel is registered in this session. */
@@ -90,7 +103,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
       return md ? text(md) : text(`unknown batch_id ${id}`, true);
     }
     case 'list_pending_annotation_batches': {
-      const ids = store.pending();
+      const ids = store.pending({ legacy: true });
       return text(ids.length ? ids.map((b) => `- ${b}`).join('\n') : 'No pending batches.');
     }
     default:
@@ -98,17 +111,28 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
   }
 });
 
-// Claude Code closes stdin when the session ends: free the port with it.
-mcp.onclose = () => process.exit(0);
+// Claude Code closes stdin when the session ends: free the port with it. An
+// inbox with nothing left in it goes too; one with undelivered batches stays
+// (the extension shows them as sent to a session that ended).
+mcp.onclose = () => {
+  try {
+    if (!store.pending().length) rmSync(join(project, '.kalnote', 'sessions', owner.sessionId), { recursive: true, force: true });
+  } catch {
+    /* best effort */
+  }
+  process.exit(0);
+};
 
 await mcp.connect(new StdioServerTransport());
 
+const branch = gitBranch(project);
 const { port } = await listen({
   store,
   token,
   project,
-  account: accountName(),
+  account: owner.account,
   version: VERSION,
+  session: { id: owner.sessionId, claudePid: owner.claudePid, startedAt: owner.startedAt, ...(branch ? { branch } : {}) },
   channelConfirmed: () => channelConfirmed,
   onBatch: async (batchId, count) => {
     const content = store.content(batchId) ?? '';
@@ -123,4 +147,7 @@ const { port } = await listen({
   },
 });
 
-log(`listening on http://127.0.0.1:${port} for ${project}`);
+writeOwner(project, { ...owner, port });
+setInterval(() => touchOwner(project, owner.sessionId), 60_000).unref();
+
+log(`listening on http://127.0.0.1:${port} for ${project} (session ${owner.sessionId})`);

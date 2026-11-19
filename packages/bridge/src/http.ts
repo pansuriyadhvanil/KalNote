@@ -12,6 +12,8 @@ type Options = {
   project: string;
   account: string;
   version: string;
+  /** This bridge's session: batches addressed to another one are refused. */
+  session: { id: string; claudePid: number | null; startedAt: string; branch?: string };
   channelConfirmed: () => boolean;
   /** Called once per newly accepted batch (not for duplicates). */
   onBatch: (batchId: string, count: number) => Promise<void>;
@@ -80,6 +82,10 @@ export function handler(opts: Options, port: () => number) {
           port: port(),
           channelConfirmed: opts.channelConfirmed(),
           account: opts.account,
+          sessionId: opts.session.id,
+          ...(opts.session.claudePid ? { claudePid: opts.session.claudePid } : {}),
+          startedAt: opts.session.startedAt,
+          ...(opts.session.branch ? { branch: opts.session.branch } : {}),
         };
         return json(res, 200, body);
       }
@@ -113,6 +119,10 @@ export function handler(opts: Options, port: () => number) {
         if (!parsed.success) {
           const issues = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);
           return json(res, 400, { error: 'invalid batch', issues });
+        }
+        // Meant for another session (it restarted and someone else got its port): never deliver here.
+        if (parsed.data.targetSessionId && parsed.data.targetSessionId !== opts.session.id) {
+          return json(res, 409, { error: 'wrong_session', sessionId: opts.session.id });
         }
 
         const { created, state } = opts.store.save(parsed.data, ackFooter);

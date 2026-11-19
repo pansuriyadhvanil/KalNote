@@ -2,7 +2,7 @@
 // ingress, real hook process. Run with `npm test` from the repo root.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -16,25 +16,39 @@ const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/batch.json', import.meta.url)), 'utf8'));
 
 const project = mkdtempSync(join(tmpdir(), 'kalnote-proj-'));
+// A git checkout on a feature branch: /health reports it.
+mkdirSync(join(project, '.git'));
+writeFileSync(join(project, '.git', 'HEAD'), 'ref: refs/heads/feature/pricing\n');
 const home = mkdtempSync(join(tmpdir(), 'kalnote-home-'));
 // A second Claude account, like `claude-work` (CLAUDE_CONFIG_DIR=~/.claude-work).
-const env = { ...process.env, CLAUDE_PROJECT_DIR: project, KALNOTE_HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude-work') };
+// CLAUDE_PID is Claude Code's pid, shared by a session's bridge and hooks; this
+// test process stands in for "session A" (pinned: the runner may itself run inside Claude Code).
+const env = {
+  ...process.env,
+  CLAUDE_PROJECT_DIR: project,
+  KALNOTE_HOME: home,
+  CLAUDE_CONFIG_DIR: join(home, '.claude-work'),
+  CLAUDE_PID: String(process.pid),
+};
 
-let client, port, token;
+let client, port, token, sessionId;
 const notifications = [];
+/** This session's inbox (0.4: one per session). */
+const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
+const inbox = (batchId) => join(project, '.kalnote', 'sessions', sessionId, 'batches', batchId);
 
-function http(method, path, { headers = {}, body, host } = {}) {
+function http(method, path, { headers = {}, body, host, to = port } = {}) {
   return new Promise((resolve, reject) => {
     const req = request(
       {
         host: '127.0.0.1',
-        port,
+        port: to,
         method,
         path,
         // undefined drops a header (e.g. Origin, which Chrome may omit on extension GETs)
         headers: Object.fromEntries(
           Object.entries({
-            Host: host ?? `127.0.0.1:${port}`,
+            Host: host ?? `127.0.0.1:${to}`,
             Origin: 'chrome-extension://testextensionid',
             Authorization: `Bearer ${token}`,
             ...headers,
@@ -53,11 +67,32 @@ function http(method, path, { headers = {}, body, host } = {}) {
   });
 }
 
-const post = (body, headers = {}) =>
-  http('POST', '/batches', { body, headers: { 'Content-Type': 'application/json', ...headers } });
+const post = (body, headers = {}, to = port) =>
+  http('POST', '/batches', { body, to, headers: { 'Content-Type': 'application/json', ...headers } });
 
-const runHook = () =>
-  execFileSync(process.execPath, [join(dist, 'hook.js')], { input: JSON.stringify({ cwd: project }), env }).toString();
+/** Runs the prompt hook as a session would; `pid` overrides CLAUDE_PID (null: unset). */
+const runHook = (pid = String(process.pid)) => {
+  const hookEnv = { ...env };
+  if (pid === null) delete hookEnv.CLAUDE_PID;
+  else hookEnv.CLAUDE_PID = pid;
+  return execFileSync(process.execPath, [join(dist, 'hook.js')], { input: JSON.stringify({ cwd: project }), env: hookEnv }).toString();
+};
+
+/** Starts another bridge (another Claude session) in the same project. */
+async function startBridge(extraEnv) {
+  const transport = new StdioClientTransport({ command: process.execPath, args: [join(dist, 'index.js')], env: { ...env, ...extraEnv }, stderr: 'pipe' });
+  const listening = new Promise((resolve) => {
+    let buf = '';
+    transport.stderr.on('data', (c) => {
+      buf += c;
+      const m = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(buf);
+      if (m) resolve(Number(m[1]));
+    });
+  });
+  const c = new Client({ name: 'test-b', version: '0' });
+  await c.connect(transport);
+  return { client: c, port: await listening };
+}
 
 before(async () => {
   const transport = new StdioClientTransport({ command: process.execPath, args: [join(dist, 'index.js')], env, stderr: 'pipe' });
@@ -77,6 +112,7 @@ before(async () => {
   await client.connect(transport);
   port = await listening;
   token = readFileSync(join(home, 'token'), 'utf8').trim();
+  sessionId = (await http('GET', '/health')).json.sessionId;
 });
 
 after(async () => {
@@ -138,7 +174,7 @@ test('accepts a batch, stores it and pushes one channel event', async () => {
   assert.match(n.content, /Increase the heading size/);
   assert.match(n.content, /acknowledge_annotation_batch/);
 
-  const dir = join(project, '.kalnote', 'batches', fixture.batchId);
+  const dir = inbox(fixture.batchId);
   assert.ok(existsSync(join(dir, 'ann_01.jpg')));
   assert.match(n.content, /ann_01\.jpg/);
   assert.equal(readFileSync(join(project, '.kalnote', '.gitignore'), 'utf8'), '*\n');
@@ -199,7 +235,7 @@ test('a batch can name its KalNote project, and Claude sees it', async () => {
   assert.match((await http('GET', '/health')).json.version, /^0\.([2-9]|\d\d)\./); // the extension sends `project` from 0.2.0 on
   const named = { ...fixture, batchId: 'batch_fixture_0004', project: 'Homepage redesign' };
   assert.equal((await post(named)).status, 202);
-  const md = readFileSync(join(project, '.kalnote', 'batches', named.batchId, 'content.md'), 'utf8');
+  const md = readFileSync(join(inbox(named.batchId), 'content.md'), 'utf8');
   assert.match(md, /Project: `Homepage redesign`/);
 });
 
@@ -223,7 +259,7 @@ test('0.3 fields: page errors, reference, frame and follow-up reach Claude as th
     ],
   };
   assert.equal((await post(v3)).status, 202);
-  const md = readFileSync(join(project, '.kalnote', 'batches', v3.batchId, 'content.md'), 'utf8');
+  const md = readFileSync(join(inbox(v3.batchId), 'content.md'), 'utf8');
   assert.match(md, /\*\*Page errors before this note\*\*/);
   assert.match(md, /Uncaught error ×3, 2s before at `src\/Price.tsx:12`/);
   assert.match(md, /GET \/api\/prices → 500/);
@@ -238,8 +274,57 @@ test('0.3 fields: page errors, reference, frame and follow-up reach Claude as th
   assert.equal(bad.status, 400);
 });
 
+test('health tells sessions apart: session id, Claude pid, start time and git branch', async () => {
+  const h = (await http('GET', '/health')).json;
+  assert.match(h.sessionId, /^[\w-]{8,64}$/);
+  assert.equal(h.claudePid, process.pid);
+  assert.ok(!Number.isNaN(Date.parse(h.startedAt)));
+  assert.equal(h.branch, 'feature/pricing');
+  const owner = readJson(join(project, '.kalnote', 'sessions', h.sessionId, 'owner.json'));
+  assert.equal(owner.port, port);
+});
+
+test('two Claude sessions in one folder never get each other\'s batches', async () => {
+  runHook(String(process.pid)); // deliver A's own leftovers from earlier tests first
+  // Session B: another bridge in the same folder, owned by another live process.
+  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)']);
+  const b = await startBridge({ CLAUDE_PID: String(sleeper.pid) });
+  try {
+    const bHealth = (await http('GET', '/health', { to: b.port })).json;
+    assert.notEqual(bHealth.sessionId, sessionId);
+    assert.equal(bHealth.cwd, (await http('GET', '/health')).json.cwd, 'same folder');
+
+    // Addressed to A, posted to B (A restarted and B took its port): refused.
+    const forA = { ...fixture, batchId: 'batch_iso_wrong01', targetSessionId: sessionId };
+    const wrong = await post(forA, {}, b.port);
+    assert.equal(wrong.status, 409);
+    assert.equal(wrong.json.error, 'wrong_session');
+
+    // A batch for B, channels off: only B's prompt hook may deliver it.
+    const forB = { ...fixture, batchId: 'batch_iso_forb01', targetSessionId: bHealth.sessionId };
+    assert.equal((await post(forB, {}, b.port)).status, 202);
+    assert.doesNotMatch(runHook(String(process.pid)), /batch_iso_forb01/, "session A's hook must not take B's batch");
+    assert.equal(runHook(null), '', 'no CLAUDE_PID and two live sessions: deliver nothing');
+    assert.match(JSON.parse(runHook(String(sleeper.pid))).hookSpecificOutput.additionalContext, /batch_iso_forb01/);
+
+    // A batch from before 0.4 (shared folder, no owner) isn't claimed while it's ambiguous…
+    const legacy = join(project, '.kalnote', 'batches', 'batch_legacy_0001');
+    mkdirSync(legacy, { recursive: true });
+    writeFileSync(join(legacy, 'content.md'), '# KalNote batch batch_legacy_0001\nfrom 0.3\n');
+    writeFileSync(join(legacy, 'state.json'), JSON.stringify({ batchId: 'batch_legacy_0001', status: 'accepted', updatedAt: new Date().toISOString() }));
+    writeFileSync(join(legacy, 'pending'), '');
+    assert.equal(runHook(String(process.pid)), '');
+  } finally {
+    await b.client.close();
+    sleeper.kill();
+  }
+  // …and is, once this is the only session left.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.match(JSON.parse(runHook(String(process.pid))).hookSpecificOutput.additionalContext, /from 0\.3/);
+  assert.ok(!existsSync(join(project, '.kalnote', 'batches', 'batch_legacy_0001', 'pending')));
+});
+
 const cli = join(dist, 'cli.js');
-const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const ourHooks = (settings) => settings.hooks.UserPromptSubmit.flatMap((g) => g.hooks).map((h) => h.command);
 
 test('the published package and the running bridge report the same version', async () => {

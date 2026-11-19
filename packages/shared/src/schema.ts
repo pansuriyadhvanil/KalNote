@@ -107,6 +107,8 @@ export const Batch = z
     submittedAt: z.string().max(40),
     /** KalNote project name (bridge ≥ 0.2.0). */
     project: z.string().max(200).optional(),
+    /** The session (bridge `sessionId`) this batch is for; any other bridge refuses it (≥ 0.4.0). */
+    targetSessionId: z.string().regex(/^[\w-]{8,64}$/).optional(),
   })
   .strict();
 
@@ -143,6 +145,13 @@ export type BridgeHealth = {
   /** Claude account the session runs under ("personal" for CLAUDE_CONFIG_DIR=~/.claude-personal,
    *  "default" for ~/.claude). Missing from bridges older than 0.2.1. */
   account?: string;
+  /** One per running bridge, so two sessions in the same folder are told apart (≥ 0.4.0). */
+  sessionId?: string;
+  /** Claude Code's process id (CLAUDE_PID): how hooks find their own session's inbox. */
+  claudePid?: number;
+  startedAt?: string;
+  /** The project's git branch when the session was started. */
+  branch?: string;
 };
 
 export { DEFAULT_PORT, PORT_RANGE } from './constants';
