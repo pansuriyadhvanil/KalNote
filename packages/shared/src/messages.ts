@@ -221,7 +221,19 @@ export type PanelRequest =
   | { type: 'RECHECK'; batchId: string; annId: string; windowId?: number }
   | { type: 'SET_REVIEW'; batchId: string; annId: string; verdict: ReviewVerdict | null }
   /** "Still wrong": send the note again with what's wrong and the after crop. */
-  | { type: 'FOLLOW_UP'; batchId: string; annId: string; note: string; windowId?: number };
+  | { type: 'FOLLOW_UP'; batchId: string; annId: string; note: string; windowId?: number }
+  | PageRequestMsg;
+
+/** Page tab. GET_PAGE_LOG: what the panel's tab logged since `since` (PageLogResult).
+ *  ADD/SEND_PAGE_ITEMS: picked entries become console/network notes in the tab's project
+ *  (redacted unless revealed); SEND also sends them right away. */
+export type PageRequestMsg =
+  | { type: 'GET_PAGE_LOG'; since: number; pageId: string | null; windowId?: number }
+  | { type: 'ADD_PAGE_ITEMS'; items: PageItem[]; note: string; windowId?: number }
+  | { type: 'SEND_PAGE_ITEMS'; items: PageItem[]; note: string; windowId?: number; session?: SessionChoice };
+
+/** `log` null: no recorder in that page (open since before KalNote was installed). */
+export type PageLogResult = { supported: boolean; log: PageLog | null };
 
 /** The session a send goes to when several match, and whether the project keeps it. */
 export type SessionChoice = { sessionId: string; remember: boolean };

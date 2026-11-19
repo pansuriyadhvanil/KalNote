@@ -1019,5 +1019,113 @@
       "channelConfirmed": false,
       "account": "work"
     }
-  ]
+  ],
+  "pageLog": {
+    "pageId": "fxpage01",
+    "capture": true,
+    "console": [
+      {
+        "id": 1,
+        "seq": 1,
+        "level": "log",
+        "origin": "console",
+        "message": "cart opened {\"items\":2}",
+        "at": 1793361481000
+      },
+      {
+        "id": 2,
+        "seq": 2,
+        "level": "warn",
+        "origin": "console",
+        "message": "Deprecated: useCartV1 will be removed. Use useCart instead.",
+        "at": 1793361482000
+      },
+      {
+        "id": 3,
+        "seq": 3,
+        "level": "error",
+        "origin": "uncaught",
+        "message": "TypeError: Cannot read properties of undefined (reading 'price')",
+        "source": "/src/components/Cart.tsx:42:9",
+        "stack": "TypeError: Cannot read properties of undefined (reading 'price')\n    at Cart (http://localhost:5173/src/components/Cart.tsx:42:9)\n    at renderWithHooks (react-dom.development.js:15486:18)",
+        "at": 1793361483000
+      },
+      {
+        "id": 4,
+        "seq": 4,
+        "level": "error",
+        "origin": "uncaught",
+        "message": "TypeError: Cannot read properties of undefined (reading 'price')",
+        "source": "/src/components/Cart.tsx:42:9",
+        "at": 1793361484000
+      },
+      {
+        "id": 5,
+        "seq": 5,
+        "level": "info",
+        "origin": "console",
+        "message": "[HMR] connected",
+        "at": 1793361485000
+      }
+    ],
+    "network": [
+      {
+        "id": 6,
+        "seq": 9,
+        "type": "fetch",
+        "method": "GET",
+        "url": "https://example.com/api/cart?page=2",
+        "status": 200,
+        "statusText": "OK",
+        "durationMs": 84,
+        "size": 312,
+        "responseHeaders": {
+          "content-type": "application/json"
+        },
+        "responseBody": "{\"items\":[{\"id\":7,\"qty\":2,\"price\":null}]}",
+        "at": 1793361481000
+      },
+      {
+        "id": 7,
+        "seq": 10,
+        "type": "fetch",
+        "method": "POST",
+        "url": "https://example.com/api/checkout",
+        "status": 500,
+        "statusText": "Internal Server Error",
+        "durationMs": 182,
+        "size": 41,
+        "requestHeaders": {
+          "content-type": "application/json",
+          "authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJlLXNpZ25hdHVyZQ"
+        },
+        "requestBody": "{\"items\":[{\"id\":7,\"qty\":2}],\"coupon\":\"SAVE10\"}",
+        "responseHeaders": {
+          "content-type": "application/json"
+        },
+        "responseBody": "{\"error\":\"price is null for item 7\"}",
+        "at": 1793361486000
+      },
+      {
+        "id": 8,
+        "seq": 8,
+        "type": "xhr",
+        "method": "GET",
+        "url": "https://cdn.example.net/config.json",
+        "status": 404,
+        "statusText": "Not Found",
+        "durationMs": 33,
+        "at": 1793361487000
+      },
+      {
+        "id": 9,
+        "seq": 11,
+        "type": "fetch",
+        "method": "GET",
+        "url": "https://example.com/api/recommendations",
+        "pending": true,
+        "at": 1793361489000
+      }
+    ]
+  }
 }

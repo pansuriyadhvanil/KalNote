@@ -16,6 +16,9 @@ import {
   type NoteProject,
   type PanelRequest,
   type PanelResponse,
+  type PageItem,
+  type PageLog,
+  type PageLogResult,
   type PageNotes,
   type PanelState,
   type SessionChoice,
@@ -25,6 +28,7 @@ import { blobToDataUrl, deleteShots, getShot, putShot, renameShot, sweepTmpShots
 import { bridgeCaps, discover, fetchState, postBatch, resolveTarget, targetOf, V3_FIELDS } from './bridge';
 import { captureCrop } from './capture';
 import { fileFromStack } from './source';
+import { redactConsole, redactRequest } from '@kalnote/shared/redact';
 import { currentFor, ensureCurrent, makeCurrent, makeProject, migrateDrafts } from './projects';
 import {
   deleteDrafts,
@@ -138,6 +142,68 @@ function pathOf(url: string): string {
 async function sessionRunning(sessionId: string): Promise<boolean> {
   const { bridges } = await discover((await getSettings()).token);
   return bridges.some((b) => b.sessionId === sessionId);
+}
+
+const clipTo = (s: string | undefined, n: number) => (s === undefined ? undefined : s.length > n ? s.slice(0, n) : s);
+
+/** Header values capped the way the wire schema caps them. */
+function capHeaders(h: Record<string, string> | undefined) {
+  if (!h) return undefined;
+  return Object.fromEntries(Object.entries(h).slice(0, 80).map(([k, v]) => [k.slice(0, 200), v.slice(0, 4000)]));
+}
+
+/** A console line or request picked in the Page tab, as a note. Secrets
+ *  redacted unless the user showed them; no place on the page (zero box). */
+function pageItemDraft(item: PageItem, userNote: string, tab: chrome.tabs.Tab, projectId: string): Draft {
+  const at = new Date(item.entry.at).toISOString();
+  const base = {
+    id: newAnnId(),
+    pageUrl: pageKey(tab.url!),
+    pageTitle: (tab.title ?? '').slice(0, 300),
+    rect: { x: 0, y: 0, w: 0, h: 0 },
+    viewport: { w: tab.width ?? 0, h: tab.height ?? 0, dpr: 1 },
+    hasShot: false,
+    projectId,
+    createdAt: new Date().toISOString(),
+  };
+  const note = userNote.trim().slice(0, 4000);
+  if (item.kind === 'console') {
+    const e = item.entry;
+    const entry = {
+      level: e.level,
+      origin: e.origin,
+      message: clipTo(e.message, 4000)!,
+      ...(e.stack ? { stack: clipTo(e.stack, 4000) } : {}),
+      ...(e.source ? { source: clipTo(e.source, 300) } : {}),
+      count: Math.max(1, item.count),
+      at,
+    };
+    const what = e.level === 'error' ? 'this console error' : e.level === 'warn' ? 'this warning' : 'this console message';
+    return { ...base, kind: 'console', note: note || `Look into ${what}.`, console: redactConsole(entry) };
+  }
+  const r = item.entry;
+  const entry = {
+    type: r.type,
+    method: clipTo(r.method, 16)!,
+    url: clipTo(r.url, 2048)!,
+    ...(r.status !== undefined ? { status: r.status } : {}),
+    ...(r.statusText ? { statusText: clipTo(r.statusText, 200) } : {}),
+    ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
+    ...(r.requestHeaders ? { requestHeaders: capHeaders(r.requestHeaders) } : {}),
+    ...(r.requestBody !== undefined ? { requestBody: clipTo(r.requestBody, 60_000) } : {}),
+    ...(r.responseHeaders ? { responseHeaders: capHeaders(r.responseHeaders) } : {}),
+    ...(r.responseBody !== undefined ? { responseBody: clipTo(r.responseBody, 60_000) } : {}),
+    ...(r.truncated ? { truncated: true } : {}),
+    ...(r.error ? { error: clipTo(r.error, 500) } : {}),
+    at,
+  };
+  const failedReq = !!r.error || (r.status ?? 0) >= 400;
+  return {
+    ...base,
+    kind: 'network',
+    note: note || (failedReq ? 'This request fails. Find out why and fix it.' : 'Look into this request.'),
+    network: item.reveal ? entry : redactRequest(entry),
+  };
 }
 
 const newAnnId = () => `ann_${crypto.randomUUID().slice(0, 13).replace('-', '')}`;
@@ -482,6 +548,30 @@ async function handlePanel(msg: PanelRequest): Promise<unknown> {
 
     case 'SET_ACTIVE':
       return setActive(msg.windowId, msg.batchId);
+
+    case 'GET_PAGE_LOG': {
+      const tab = await activeTab(msg.windowId);
+      if (!tab?.id || !isSupportedUrl(tab.url)) return { supported: false, log: null } satisfies PageLogResult;
+      // Top frame only (iframes' logs: later). null: no recorder there (page predates KalNote).
+      const log = await toContent<PageLog | null>(tab.id, { type: 'PAGE_LOG', since: msg.since, pageId: msg.pageId }, 0).catch(() => null);
+      return { supported: true, log: log ?? null } satisfies PageLogResult;
+    }
+
+    case 'ADD_PAGE_ITEMS':
+    case 'SEND_PAGE_ITEMS': {
+      if (!msg.items.length) throw new PanelError('Nothing selected.');
+      if (msg.items.length > 100) throw new PanelError('Pick at most 100 at a time.', 'too_large');
+      const tab = await activeTab(msg.windowId);
+      if (!tab?.id || !isSupportedUrl(tab.url)) throw new PanelError('Chrome doesn’t allow this page.', 'locked_page');
+      const { drafts, project } = await mutate(async () => {
+        const project = await ensureCurrent(siteOf(tab.url!), tab.id);
+        const drafts = msg.items.map((item) => pageItemDraft(item, msg.note, tab, project.id));
+        await putDrafts(drafts);
+        return { drafts, project };
+      });
+      if (msg.type === 'ADD_PAGE_ITEMS') return drafts;
+      return deliver(newEntry(drafts, project), { windowId: msg.windowId, session: msg.session });
+    }
 
     case 'RECHECK': {
       const { note } = await sentNote(msg.batchId, msg.annId);

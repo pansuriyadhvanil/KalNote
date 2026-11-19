@@ -47,6 +47,10 @@ const SCENARIOS = {
   review_progress: [{}, ['2/3 checked · 1 sent back'], ['History']],
   // Several sessions match: Send asks which, newest first, never guesses.
   ambiguous_session: [{ bridges: twins }, ['Several sessions', 'Which Claude session?', 'feature/pricing', 'Remember for this project'], ['Select all', 'Send to Claude']],
+  // Page tab: the tab's console, its network with a request opened (secrets hidden), and picking + sending.
+  page_console: [{}, ['Cannot read properties of undefined', '×2', 'Deprecated: useCartV1', 'Keep across reloads', 'Errors'], ['Page']],
+  page_network: [{}, ['/api/checkout', '500', 'Request headers', '<redacted>', 'Copy as cURL', 'price is null for item 7'], ['Page', 'network', '/api/checkout']],
+  page_send: [{}, ['msg:SEND_PAGE_ITEMS'], ['Page', 'css:[aria-label="Select this message"]', 'Send to Claude']],
   // Hovering anything with a title shows the coral tooltip instead of the browser's.
   tooltip: [{}, ['Live mode: send each note as soon as you save it'], [], 'button[aria-label="Live mode"]'],
 };
@@ -91,6 +95,8 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
   pretendToBeVisual: true,
 });
 const errors = [];
+/** Message types the panel sent the worker (expected "msg:TYPE" checks these). */
+const seen = new Set();
 dom.window.addEventListener('error', (e) => errors.push(e.error ?? e.message));
 
 const event = () => {
@@ -102,6 +108,7 @@ globalThis.chrome = {
   runtime: {
     getManifest: () => ({ version: '0.1.0' }),
     sendMessage: async (msg) => {
+      seen.add(msg?.type);
       switch (msg?.type) {
         case 'GET_STATE':
           return {
@@ -112,6 +119,8 @@ globalThis.chrome = {
           return { ok: true, data: { bridges: data.bridges, unauthorized: false } };
         case 'RECHECK':
           return { ok: true, data: { status: 'captured' } };
+        case 'GET_PAGE_LOG':
+          return { ok: true, data: { supported: true, log: msg.since ? { ...fx.pageLog, console: [], network: [] } : fx.pageLog } };
         default:
           return { ok: true, data: null };
       }
@@ -151,8 +160,15 @@ try {
   process.exit(1);
 }
 await new Promise((r) => setTimeout(r, 500));
+// The splash plays on every open (checked now: after several clicks it has legitimately finished).
+const splashMissing = [];
+if (!dom.window.document.querySelector('.splash')) splashMissing.push('<.splash> markup');
+if (dom.window.document.documentElement.dataset.splash !== 'run') splashMissing.push('html[data-splash=run]');
 for (const label of clicks) {
-  const el = [...dom.window.document.querySelectorAll('button, [role="tab"]')].find((b) => b.textContent?.includes(label));
+  // "css:…" clicks the first match of a selector (checkboxes have no text); else a button by its text.
+  const el = label.startsWith('css:')
+    ? dom.window.document.querySelector(label.slice(4))
+    : [...dom.window.document.querySelectorAll('button, [role="tab"], [role="radio"]')].find((b) => b.textContent?.includes(label));
   if (!el) errors.push(`no button "${label}" to click`);
   else {
     // Base UI tabs switch on pointerdown/mousedown; plain buttons on click.
@@ -173,10 +189,8 @@ if (hover) {
 console.error = originalError;
 
 const text = dom.window.document.body.textContent ?? '';
-const missing = expected.filter((s) => !text.includes(s));
-// The splash plays on every open.
-if (!dom.window.document.querySelector('.splash')) missing.push('<.splash> markup');
-if (dom.window.document.documentElement.dataset.splash !== 'run') missing.push('html[data-splash=run]');
+const missing = expected.filter((s) => (s.startsWith('msg:') ? !seen.has(s.slice(4)) : !text.includes(s)));
+missing.push(...splashMissing);
 
 if (errors.length || missing.length) {
   console.error(`FAIL  ${name}`);

@@ -72,6 +72,12 @@ export function SettingsTab(p: SettingsTabProps) {
             checked={p.settings.logs}
             onChange={(logs) => p.onSave({ logs })}
           />
+          <SwitchRow
+            title='Console & network'
+            body='Record every console line and fetch/XHR request (with bodies) for the Page tab. Kept in the tab’s memory only. Off: only errors.'
+            checked={p.settings.pageLog ?? true}
+            onChange={(pageLog) => p.onSave({ pageLog })}
+          />
         </div>
       </Section>
 

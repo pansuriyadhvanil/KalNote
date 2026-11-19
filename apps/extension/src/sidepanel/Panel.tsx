@@ -1,10 +1,11 @@
-import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon, TriangleAlertIcon, ZapIcon } from 'lucide-react';
+import { HistoryIcon, LockIcon, MousePointerClickIcon, SettingsIcon, SquareIcon, StickyNoteIcon, TerminalIcon, TriangleAlertIcon, ZapIcon } from 'lucide-react';
 import {
   sessionLabel,
   type Bridge,
   type HistoryEntry,
   type HistoryStatus,
   type NoteProject,
+  type PageItem,
   type PanelState,
   type Settings,
 } from '@kalnote/shared/messages';
@@ -20,10 +21,13 @@ import type { ShotLoader } from '@/components/common/Thumbnail';
 import { NotesTab, type NotesTabProps } from '@/features/notes/NotesTab';
 import { HistoryTab } from '@/features/history/HistoryTab';
 import { ReviewView, type CheckState, type ReviewViewProps } from '@/features/review/ReviewView';
+import { PageTab, type PageLogState, type PageTabProps } from '@/features/page/PageTab';
+import { SelectionBar } from '@/components/common/SelectionBar';
 import { SettingsTab, type TestResult } from '@/features/settings/SettingsTab';
 import { cn } from '@/lib/utils';
 
-export type Tab = 'notes' | 'history' | 'settings';
+/** `settings` has no tab trigger: the header's gear opens it. */
+export type Tab = 'notes' | 'page' | 'history' | 'settings';
 
 export type PanelActions = {
   onTabChange: (tab: Tab) => void;
@@ -58,6 +62,11 @@ export type PanelActions = {
   onChooseSession: (sessionId: string, remember: boolean) => void;
   onCloseChooser: () => void;
   onDismissNotice: () => void;
+  onPagePause: (paused: boolean) => void;
+  onPagePreserve: (keep: boolean) => void;
+  onPageClear: () => void;
+  onPageSend: (items: PageItem[], note: string) => void;
+  onPageAdd: (items: PageItem[], note: string) => void;
 };
 
 export type PanelProps = {
@@ -86,6 +95,10 @@ export type PanelProps = {
   notice?: string | null;
   /** Several Claude sessions match where notes go: which one (open while set). */
   chooser?: { sessions: Bridge[]; count: number } | null;
+  /** Page tab: the active tab's console and network (in memory only). */
+  page?: { log: PageLogState; paused: boolean; preserve: boolean };
+  /** Fixtures only: preset Page tab view / selection / open request. */
+  pageInit?: Pick<PageTabProps, 'initialView' | 'initialSelected' | 'initialDetail'>;
   actions: PanelActions;
   /** Dev fixtures only: preset Notes selection / filter. */
   notesInit?: Pick<NotesTabProps, 'initialSelected' | 'initialFilter' | 'initialDialog'>;
@@ -99,6 +112,14 @@ const BLOCKED: Record<Exclude<BridgeState, 'session_offline'>, string | null> = 
   bad_token: 'The bridge rejected your token. Check Settings.',
   choose: 'Choose which Claude Code session receives notes.',
   ambiguous: null, // Send asks which session
+};
+
+const originOf = (url: string) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Delivery status of each follow-up a review sent, by the note it followed up. */
@@ -131,6 +152,7 @@ export function Panel(p: PanelProps) {
   const supported = state?.page.supported ?? true;
   const mode = !!state?.mode;
   const live = !!state?.settings.autoSend;
+  const pageErrors = (p.page?.log.console ?? []).filter((c) => c.id > 0 && c.level === 'error').length;
 
   return (
     <Tabs value={p.tab} onValueChange={(v) => a.onTabChange(v as Tab)} className='relative flex h-full flex-col gap-0'>
@@ -142,11 +164,23 @@ export function Panel(p: PanelProps) {
             </span>
             <h1 className='truncate text-sm font-semibold tracking-tight'>KalNote</h1>
           </div>
-          {state ? (
-            <BridgeStatus state={p.bridgeState} bridge={p.target} onClick={() => a.onTabChange('settings')} />
-          ) : (
-            <Skeleton className='h-4 w-24' />
-          )}
+          <div className='flex min-w-0 items-center gap-0.5'>
+            {state ? (
+              <BridgeStatus state={p.bridgeState} bridge={p.target} onClick={() => a.onTabChange('settings')} />
+            ) : (
+              <Skeleton className='h-4 w-24' />
+            )}
+            <Button
+              variant={p.tab === 'settings' ? 'secondary' : 'ghost'}
+              size='icon-sm'
+              aria-label='Settings'
+              aria-pressed={p.tab === 'settings'}
+              title='Settings'
+              onClick={() => a.onTabChange(p.tab === 'settings' ? 'notes' : 'settings')}
+            >
+              <SettingsIcon />
+            </Button>
+          </div>
         </div>
 
         {supported ? (
@@ -209,11 +243,12 @@ export function Panel(p: PanelProps) {
               <span className='bg-foreground/10 rounded px-1 text-[10px] tabular-nums'>{state.drafts.length}</span>
             )}
           </TabsTrigger>
+          <TabsTrigger value='page' title='Console and network of this page'>
+            <TerminalIcon /> Page
+            {pageErrors > 0 && <span className='bg-destructive/15 text-destructive rounded px-1 text-[10px] tabular-nums'>{pageErrors}</span>}
+          </TabsTrigger>
           <TabsTrigger value='history'>
             <HistoryIcon /> History
-          </TabsTrigger>
-          <TabsTrigger value='settings'>
-            <SettingsIcon /> Settings
           </TabsTrigger>
         </TabsList>
       </header>
@@ -285,6 +320,39 @@ export function Panel(p: PanelProps) {
                 onMoveDrafts={a.onMoveDrafts}
                 onSetProjectTarget={a.onSetProjectTarget}
                 {...p.notesInit}
+              />
+            </TabsContent>
+            <TabsContent value='page' className='h-full'>
+              <PageTab
+                log={p.page?.log ?? { status: 'loading', capture: true, console: [], network: [] }}
+                pageOrigin={originOf(state.page.url)}
+                paused={!!p.page?.paused}
+                preserve={!!p.page?.preserve}
+                onPause={a.onPagePause}
+                onPreserve={a.onPagePreserve}
+                onClear={a.onPageClear}
+                blockedReason={blockedReason(p.bridgeState, p.missing)}
+                onSend={a.onPageSend}
+                onAdd={a.onPageAdd}
+                onOpenSettings={() => a.onTabChange('settings')}
+                tracking={
+                  p.active ? (
+                    <SelectionBar
+                      active={p.active}
+                      selectedCount={0}
+                      blockedReason={null}
+                      now={p.now}
+                      onSend={() => {}}
+                      onCopy={() => {}}
+                      onClear={() => {}}
+                      onDismiss={a.onDismissActive}
+                      onRetry={a.onRetry}
+                      onReview={a.onReview}
+                      onOpenSettings={() => a.onTabChange('settings')}
+                    />
+                  ) : undefined
+                }
+                {...p.pageInit}
               />
             </TabsContent>
             <TabsContent value='history' className='h-full'>

@@ -8,10 +8,13 @@ import {
   type HistoryEntry,
   type NoteProject,
   type PanelState,
+  type PageItem,
+  type PageLogResult,
   type RecheckResult,
   type Settings,
 } from '@kalnote/shared/messages';
 import type { BridgeState } from '@/components/common/BridgeStatus';
+import type { PageLogState } from '@/features/page/PageTab';
 import type { CheckState } from '@/features/review/ReviewView';
 import type { TestResult } from '@/features/settings/SettingsTab';
 import { pickSession, type SessionTarget } from '@kalnote/shared/sessions';
@@ -73,8 +76,30 @@ function bridgeStateOf(settings: Settings | undefined, scan: DiscoverResult | nu
   return { state: 'session_offline', ...none, missing: { cwd: t.cwd, account: t.account ?? null, from } };
 }
 
-/** What the session chooser is open for: a new send, or retrying a batch that hit "several sessions". */
-type Choosing = { kind: 'send'; ids: string[] } | { kind: 'retry'; batchId: string; count: number } | null;
+/** What the session chooser is open for: a new send, retrying a batch that hit "several sessions", or Page tab picks. */
+type Choosing =
+  | { kind: 'send'; ids: string[] }
+  | { kind: 'retry'; batchId: string; count: number }
+  | { kind: 'page'; items: PageItem[]; note: string }
+  | null;
+
+const PAGE_POLL_MS = 1000;
+const CONSOLE_KEEP = 500;
+const NETWORK_KEEP = 300;
+const EMPTY_LOG: PageLogState = { status: 'loading', capture: true, console: [], network: [] };
+
+/** Newer versions of the same entries replace older ones (a request finishing); new ones append. */
+function mergeById<T extends { id: number }>(list: T[], incoming: T[], keep: number): T[] {
+  if (!incoming.length) return list;
+  const at = new Map(list.map((x, i) => [x.id, i]));
+  const next = [...list];
+  for (const x of incoming) {
+    const i = at.get(x.id);
+    if (i === undefined) next.push(x);
+    else next[i] = x;
+  }
+  return next.length > keep ? next.slice(next.length - keep) : next;
+}
 
 /**
  * Data container for the panel: everything that talks to the service worker
@@ -98,6 +123,13 @@ export function App() {
   const checksRef = useRef(checks);
   checksRef.current = checks;
   const [choosing, setChoosing] = useState<Choosing>(null);
+  // Page tab: what the active tab logged and requested (in memory only).
+  const [pageLog, setPageLog] = useState<PageLogState>(EMPTY_LOG);
+  const [pagePaused, setPagePaused] = useState(false);
+  const [pagePreserve, setPagePreserve] = useState(false);
+  const pageCursor = useRef<{ tabId: number | null; pageId: string | null; since: number }>({ tabId: null, pageId: null, since: 0 });
+  const preserveRef = useRef(pagePreserve);
+  preserveRef.current = pagePreserve;
   const [notice, setNotice] = useState<string | null>(null);
   // This panel's window: its bar tracks this window's sends, and its active tab is the one it shows.
   const windowId = useRef<number | undefined>(undefined);
@@ -228,6 +260,58 @@ export function App() {
     // Only on open / page change, not on every capture (`review` changes with each one).
   }, [reviewId, pageUrl]);
 
+  // Page tab: ask the active tab what's new, once a second while it's shown (not while paused).
+  const pageTabId = state?.page.tabId ?? null;
+  useEffect(() => {
+    if (tab !== 'page' || pagePaused) return;
+    const cur = pageCursor.current;
+    if (cur.tabId !== pageTabId) {
+      // Another tab: its own log.
+      pageCursor.current = { tabId: pageTabId, pageId: null, since: 0 };
+      setPageLog(EMPTY_LOG);
+    }
+    let alive = true;
+    const poll = async () => {
+      const c = pageCursor.current;
+      const r = await send<PageLogResult>({ type: 'GET_PAGE_LOG', since: c.since, pageId: c.pageId, windowId: windowId.current }).catch(() => null);
+      if (!alive || !r) return;
+      if (!r.supported || !r.log) {
+        setPageLog({ ...EMPTY_LOG, status: r.supported ? 'no_recorder' : 'locked' });
+        return;
+      }
+      const log = r.log;
+      const reloaded = c.pageId !== null && log.pageId !== c.pageId;
+      const since = Math.max(c.since * Number(!reloaded && c.pageId !== null), ...log.console.map((x) => x.seq), ...log.network.map((x) => x.seq));
+      pageCursor.current = { tabId: c.tabId, pageId: log.pageId, since };
+      setPageLog((prev) => {
+        let { console: cons, network } = prev;
+        if (reloaded) {
+          // A new page load: start over, or (Keep across reloads) mark where it happened.
+          if (preserveRef.current && (cons.length || network.length)) {
+            const marker = -Date.now();
+            cons = [...cons, { id: marker, seq: 0, level: 'info', origin: 'console', message: 'Page reloaded', at: Date.now() }];
+            network = [...network, { id: marker, seq: 0, type: 'fetch', method: '', url: '', at: Date.now() }];
+          } else {
+            cons = [];
+            network = [];
+          }
+        }
+        return {
+          status: 'ok',
+          capture: log.capture,
+          console: mergeById(cons, log.console, CONSOLE_KEEP),
+          network: mergeById(network, log.network, NETWORK_KEEP),
+        };
+      });
+    };
+    void poll();
+    const t = setInterval(() => document.visibilityState === 'visible' && void poll(), PAGE_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [tab, pageTabId, pagePaused]);
+
   const win = () => windowId.current;
 
   const actions: PanelActions = {
@@ -260,9 +344,18 @@ export function App() {
       if (!c) return;
       const session = { sessionId, remember };
       if (c.kind === 'send') quiet(send<HistoryEntry>({ type: 'SEND_BATCH', ids: c.ids, windowId: win(), session }));
+      else if (c.kind === 'page') quiet(send<HistoryEntry>({ type: 'SEND_PAGE_ITEMS', items: c.items, note: c.note, windowId: win(), session }));
       else quiet(send({ type: 'RETRY', batchId: c.batchId, windowId: win(), session }));
     },
     onCloseChooser: () => setChoosing(null),
+    onPagePause: setPagePaused,
+    onPagePreserve: setPagePreserve,
+    onPageClear: () => setPageLog((l) => ({ ...l, console: [], network: [] })), // the cursor stays: cleared entries don't come back
+    onPageSend: (items, note) =>
+      bridgeState === 'ambiguous'
+        ? setChoosing({ kind: 'page', items, note })
+        : quiet(send<HistoryEntry>({ type: 'SEND_PAGE_ITEMS', items, note, windowId: win() })),
+    onPageAdd: (items, note) => quiet(send({ type: 'ADD_PAGE_ITEMS', items, note, windowId: win() })),
     onDismissNotice: () => setNotice(null),
     onResend: (batchId) => {
       setTab('notes');
@@ -353,9 +446,10 @@ export function App() {
       loadShot={shotUrl}
       review={review ? { entry: review, checks } : null}
       notice={notice}
+      page={{ log: pageLog, paused: pagePaused, preserve: pagePreserve }}
       chooser={
         choosing
-          ? { sessions: candidates, count: choosing.kind === 'send' ? choosing.ids.length : choosing.count }
+          ? { sessions: candidates, count: choosing.kind === 'send' ? choosing.ids.length : choosing.kind === 'page' ? choosing.items.length : choosing.count }
           : null
       }
       actions={actions}

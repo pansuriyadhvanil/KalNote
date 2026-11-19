@@ -5,7 +5,7 @@
  */
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Bridge, CurrentProject, HistoryEntry, NoteProject, PanelState, Settings } from '@kalnote/shared/messages';
+import type { Bridge, CurrentProject, HistoryEntry, NoteProject, PageConsole, PageRequest, PanelState, Settings } from '@kalnote/shared/messages';
 import '@/styles/theme.css';
 import { applyTheme } from '@/lib/theme';
 import { KALKI_PATH, KALKI_VIEWBOX } from '@/lib/kalki-logo';
@@ -25,6 +25,12 @@ const current = fx.current as CurrentProject;
 const project = (id: string) => projects.find((p) => p.id === id)!;
 const NOW = Date.parse('2026-10-30T12:00:00Z');
 const entry = (status: HistoryEntry['status']) => history.find((h) => h.status === status)!;
+/** The Page tab's console + network for the fixture page. */
+const pageFx = {
+  log: { status: 'ok' as const, capture: true, console: fx.pageLog.console as PageConsole[], network: fx.pageLog.network as PageRequest[] },
+  paused: false,
+  preserve: false,
+};
 /** Two Claude sessions in the same folder and account (bridge 0.4: session id, branch, start). */
 const twins: Bridge[] = [
   { ...bridges[0]!, version: '0.4.0', port: 8790, sessionId: 'sess-main-0001', branch: 'main', startedAt: '2026-10-30T09:05:00Z' },
@@ -175,6 +181,11 @@ const VARIANTS: Variant[] = [
     extra: { chooser: { sessions: [twins[1]!, twins[0]!], count: 2 } },
   },
   { title: 'Settings', note: 'two sessions in one folder: branch + start time', tab: 'settings', bridgeState: 'ambiguous', bridgesList: twins },
+  { title: 'Page · Console', note: 'errors folded ×2, stack on click', tab: 'page', extra: { page: pageFx } },
+  { title: 'Page · Network', note: 'a 500, a 404, one in flight', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network' } } },
+  { title: 'Page · request detail', note: 'secrets redacted until "Show values"', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network', initialDetail: 7 } } },
+  { title: 'Page · picked', note: 'an error + a request, note, Send', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network', initialSelected: [3, 7] } } },
+  { title: 'Page · not recording yet', note: 'tab opened before KalNote', tab: 'page', extra: { page: { ...pageFx, log: { ...pageFx.log, status: 'no_recorder' } } } },
   { title: 'Edit conflict', note: 'saved in another window meanwhile', extra: { notice: 'This note changed in another window. Showing the latest; edit it again if needed.' } },
   {
     title: 'Review',
