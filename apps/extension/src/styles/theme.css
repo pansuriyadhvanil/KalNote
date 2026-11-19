@@ -47,6 +47,10 @@
   --gold-soft: #fcf3d2;
   --on-brand: #1e201f;
 
+  /* Hover tooltips (HoverTips): a deeper coral, so white text stays legible. Same in both themes. */
+  --tip: #d9663f;
+  --tip-foreground: #ffffff;
+
   --shadow-xs: 0px 1px 2px 0px rgb(30 32 31 / 0.08);
   --shadow-sm: 0px 1px 2px 0px rgb(30 32 31 / 0.12), 0px 1px 2px -1px rgb(30 32 31 / 0.12);
   --shadow-md: 0px 1px 2px 0px rgb(30 32 31 / 0.12), 0px 2px 6px -1px rgb(30 32 31 / 0.14);
@@ -115,6 +119,8 @@
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
   --color-on-brand: var(--on-brand);
+  --color-tip: var(--tip);
+  --color-tip-foreground: var(--tip-foreground);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

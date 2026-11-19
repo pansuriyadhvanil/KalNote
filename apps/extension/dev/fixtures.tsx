@@ -10,6 +10,7 @@ import '@/styles/theme.css';
 import { applyTheme } from '@/lib/theme';
 import { KALKI_PATH, KALKI_VIEWBOX } from '@/lib/kalki-logo';
 import { Panel, type PanelActions, type PanelProps, type Tab } from '@/sidepanel/Panel';
+import { HoverTips } from '@/components/common/HoverTips';
 import { Splash } from '@/sidepanel/splash/Splash';
 import type { BridgeState } from '@/components/common/BridgeStatus';
 import fx from './fixtures.json';
@@ -266,5 +267,6 @@ applyTheme(new URLSearchParams(location.search).has('dark') ? 'dark' : 'light');
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Fixtures />
+    <HoverTips />
   </StrictMode>,
 );

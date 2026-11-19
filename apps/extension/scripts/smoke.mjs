@@ -42,6 +42,8 @@ const SCENARIOS = {
     ['Review changes'],
   ],
   review_progress: [{}, ['2/3 checked · 1 sent back'], ['History']],
+  // Hovering anything with a title shows the coral tooltip instead of the browser's.
+  tooltip: [{}, ['Live mode: send each note as soon as you save it'], [], 'button[aria-label="Live mode"]'],
 };
 
 // Each scenario needs a fresh module registry: re-run self per scenario.
@@ -57,7 +59,7 @@ if (!process.env.SMOKE_SCENARIO) {
 }
 
 const name = process.env.SMOKE_SCENARIO;
-const [over, expected, clicks = []] = SCENARIOS[name];
+const [over, expected, clicks = [], hover] = SCENARIOS[name];
 const data = {
   drafts: fx.drafts,
   history: fx.history,
@@ -151,6 +153,16 @@ for (const label of clicks) {
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, button: 0 }));
   }
   await new Promise((r) => setTimeout(r, 300));
+}
+if (hover) {
+  const el = dom.window.document.querySelector(hover);
+  if (!el) errors.push(`nothing matches ${hover} to hover`);
+  else {
+    el.dispatchEvent(new dom.window.MouseEvent('pointerover', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 500));
+    if (el.hasAttribute('title')) errors.push('the native title is still there (browser tooltip would show too)');
+    if (!dom.window.document.querySelector('[role="tooltip"]')) errors.push('no [role=tooltip] after hovering');
+  }
 }
 console.error = originalError;
 

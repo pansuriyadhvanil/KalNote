@@ -112,19 +112,69 @@ export class Overlay {
     this.pins = el('div', '');
     this.hoverBox = el('div', 'hover');
     this.tag = el('div', 'tag');
-    this.regionBox = el('div', 'region');
+    this.regionBox = el('div', 'drag-region');
     this.pickedBox = el('div', 'picked');
     this.pill = this.buildPill();
-    for (const n of [this.hoverBox, this.tag, this.regionBox, this.pickedBox, this.pill]) n.hidden = true;
-    this.layer.append(this.pins, this.pickedBox, this.hoverBox, this.tag, this.regionBox, this.pill);
+    this.tip = el('div', 'tip');
+    this.tip.setAttribute('role', 'tooltip');
+    for (const n of [this.hoverBox, this.tag, this.regionBox, this.pickedBox, this.pill, this.tip]) n.hidden = true;
+    this.layer.append(this.pins, this.pickedBox, this.hoverBox, this.tag, this.regionBox, this.pill, this.tip);
     root.append(style, this.layer);
     // Presses on our own UI (pill, composer, pins) must not bubble out to the
     // page as events on the host: they'd trip "click outside to close" handlers.
     for (const t of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu']) {
       root.addEventListener(t, (e) => e.stopPropagation());
     }
+    // Tooltips: our elements carry `data-tip` (never `title`, so the browser's own never shows).
+    root.addEventListener('pointerover', (e) => this.armTip(e.target, 350));
+    root.addEventListener('pointerout', (e) => {
+      const to = (e as PointerEvent).relatedTarget;
+      if (!(to instanceof Node && this.tipAnchor?.contains(to))) this.hideTip();
+    });
+    root.addEventListener('focusin', (e) => e.target instanceof Element && e.target.matches(':focus-visible') && this.armTip(e.target, 0));
+    root.addEventListener('focusout', () => this.hideTip());
+    root.addEventListener('pointerdown', () => this.hideTip(), true);
     document.documentElement.append(this.host);
   }
+
+  // ---------- tooltips ----------
+
+  private tip!: HTMLDivElement;
+  private tipAnchor: Element | null = null;
+  private tipTimer = 0;
+
+  /** The coral tooltip the side panel uses too: under the element, above it if there's no room. */
+  private armTip(target: EventTarget | null, delay: number) {
+    const a = target instanceof Element ? target.closest('[data-tip]') : null;
+    if (a === this.tipAnchor) return;
+    this.hideTip();
+    const text = a?.getAttribute('data-tip');
+    if (!a || !text) return;
+    this.tipAnchor = a;
+    this.tipTimer = window.setTimeout(() => {
+      if (!a.isConnected || this.tipAnchor !== a) return;
+      const tip = this.tip;
+      tip.textContent = text;
+      tip.classList.remove('multi');
+      tip.hidden = false;
+      const r = a.getBoundingClientRect();
+      const w = tip.offsetWidth;
+      const h = tip.offsetHeight;
+      tip.classList.toggle('multi', h > 30);
+      const below = r.bottom + 6;
+      tip.style.top = `${below + h <= innerHeight - 8 ? below : Math.max(8, r.top - 6 - h)}px`;
+      tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+    }, delay);
+  }
+
+  private hideTip() {
+    clearTimeout(this.tipTimer);
+    this.tipAnchor = null;
+    if (this.tip) this.tip.hidden = true;
+  }
+
+  /** Scrolling moves the anchor out from under its tooltip. */
+  private onScrollTip = () => this.hideTip();
 
   setMode(on: boolean) {
     if (on === this.active) return;
@@ -146,6 +196,7 @@ export class Overlay {
       this.schedule();
     } else {
       this.setFrozen(false);
+      this.hideTip();
       this.listen(false);
       this.mo?.disconnect();
       this.mo = null;
@@ -205,6 +256,7 @@ export class Overlay {
     for (const t of FOCUS_EVENTS) bind(t, this.guardFocus);
     for (const t of BLOCKED) bind(t, this.block);
     bind('scroll', this.schedule, { capture: true, passive: true });
+    bind('scroll', this.onScrollTip, { capture: true, passive: true });
     bind('resize', this.schedule, { passive: true });
   }
 
@@ -506,7 +558,7 @@ export class Overlay {
       const pin = (kids[n] as HTMLDivElement | undefined) ?? this.pins.appendChild(el('div', ''));
       pin.className = `pin ${d.kind}${d.id === this.focusedId ? ' active' : ''}`;
       pin.textContent = String(i + 1);
-      pin.title = d.note;
+      pin.dataset.tip = d.note;
       // Centred on the target's top-left corner, kept fully on screen.
       pin.style.cssText = `left:${Math.min(Math.max(11, r.left), innerWidth - 11)}px;top:${Math.min(Math.max(11, r.top), innerHeight - 11)}px`;
       n++;
@@ -862,12 +914,12 @@ export class Overlay {
     const keys = el('span', 'keys');
     keys.textContent = 'Ctrl+Enter to save';
     const match = el('button', 'btn ghost match');
-    match.title = 'Pick an element this one should look like (or Alt+click it). Claude gets both and their style differences.';
+    match.dataset.tip = 'Pick an element this one should look like (or Alt+click it). Claude gets both and their style differences.';
     const cancel = el('button', 'btn ghost');
     cancel.textContent = 'Cancel';
     const save = el('button', 'btn primary');
     save.textContent = this.api.autoSend() ? 'Save & send' : 'Save note';
-    if (this.api.autoSend()) save.title = 'Live mode is on: the note goes to Claude Code as soon as it is saved.';
+    if (this.api.autoSend()) save.dataset.tip = 'Live mode is on: the note goes to Claude Code as soon as it is saved.';
     // Save first in the DOM so Tab from the note reaches it first; CSS `order`
     // keeps Match, then Cancel, on its left.
     foot.append(keys, save, cancel, match);
@@ -885,7 +937,7 @@ export class Overlay {
         const n = input.logs.reduce((sum, l) => sum + l.count, 0);
         const s = el('span', 'errs');
         s.textContent = `${n} page error${n === 1 ? '' : 's'}`;
-        s.title = input.logs.map((l) => (l.kind === 'network' ? `${l.method ?? 'GET'} ${l.url ?? ''} → ${l.status ?? 'failed'}` : l.message)).join('\n');
+        s.dataset.tip = input.logs.map((l) => (l.kind === 'network' ? `${l.method ?? 'GET'} ${l.url ?? ''} → ${l.status ?? 'failed'}` : l.message)).join('\n');
         meta.append(s);
       }
       const ref = this.reference;
@@ -897,14 +949,14 @@ export class Overlay {
         c.textContent = Object.values(ref.hints.findBy ?? {})[0] ?? ref.hints.selector ?? ref.hints.tag ?? 'element';
         const x = document.createElement('button');
         x.textContent = '×';
-        x.title = 'Remove the reference';
+        x.dataset.tip = 'Remove the reference';
         x.setAttribute('aria-label', 'Remove the reference');
         x.addEventListener('click', () => {
           this.reference = null;
           this.renderMeta?.();
           ta.focus({ preventScroll: true });
         });
-        s.title = `${n} style difference${n === 1 ? '' : 's'} go to Claude with this note`;
+        s.dataset.tip = `${n} style difference${n === 1 ? '' : 's'} go to Claude with this note`;
         s.append('Match ', c, ` · ${n} diff${n === 1 ? '' : 's'}`, x);
         meta.append(s);
       }
@@ -1039,7 +1091,7 @@ export class Overlay {
     esc.textContent = 'Esc';
     this.freezeBtn = el('button', 'freeze');
     this.freezeBtn.textContent = 'Freeze';
-    this.freezeBtn.title = 'Pause animations and keep menus, tooltips and popovers open (F)';
+    this.freezeBtn.dataset.tip = 'Pause animations and keep menus, tooltips and popovers open (F)';
     this.freezeBtn.setAttribute('aria-pressed', 'false');
     this.freezeBtn.addEventListener('click', () => this.setFrozen(!this.frozen));
     const done = el('button', '');
