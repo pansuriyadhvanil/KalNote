@@ -424,6 +424,36 @@
       "tag": "h1",
       "selector": "section.hero > h1",
       "projectId": "prj_fx_docs"
+    },
+    {
+      "id": "ann_fx_netdraft",
+      "note": "Checkout fails with a 500. Find out why and fix it.",
+      "pageUrl": "https://example.com/packages/kailash-yatra",
+      "pageTitle": "Kailash Yatra Package",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      "viewport": {
+        "w": 1440,
+        "h": 900,
+        "dpr": 1
+      },
+      "hasShot": false,
+      "projectId": "prj_fx_today",
+      "createdAt": "2026-10-30T11:59:00.000Z",
+      "kind": "network",
+      "network": {
+        "type": "fetch",
+        "method": "GET",
+        "url": "https://cdn.example.net/config.json",
+        "status": 404,
+        "statusText": "Not Found",
+        "durationMs": 191,
+        "at": "2026-10-30T11:39:00.000Z"
+      }
     }
   ],
   "history": [
@@ -909,6 +939,86 @@
       "status": "failed",
       "error": "The bridge rejected your token.",
       "errorKind": "bad_token",
+      "projectId": "prj_fx_today",
+      "projectName": "example.com · 30 Oct 2026"
+    },
+    {
+      "batchId": "kn_fixture_logs",
+      "sessionId": "sess-main-0001",
+      "cwd": "E:/work/kalki-travel-web",
+      "project": "kalki-travel-web",
+      "port": 8790,
+      "annotations": [
+        {
+          "id": "ann_fx_net",
+          "note": "Checkout fails with a 500. Find out why and fix it.",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1
+          },
+          "hasShot": false,
+          "projectId": "prj_fx_today",
+          "createdAt": "2026-10-30T11:40:00.000Z",
+          "kind": "network",
+          "network": {
+            "type": "fetch",
+            "method": "POST",
+            "url": "https://example.com/api/checkout",
+            "status": 500,
+            "statusText": "Internal Server Error",
+            "durationMs": 191,
+            "requestHeaders": {
+              "content-type": "application/json",
+              "authorization": "<redacted>"
+            },
+            "requestBody": "{\"items\":[{\"id\":7,\"qty\":2}],\"coupon\":\"SAVE10\"}",
+            "responseBody": "{\"error\":\"price is null for item 7\"}",
+            "at": "2026-10-30T11:39:00.000Z"
+          }
+        },
+        {
+          "id": "ann_fx_con",
+          "note": "This error appears every time the cart opens.",
+          "pageUrl": "https://example.com/packages/kailash-yatra",
+          "pageTitle": "Kailash Yatra Package",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+          },
+          "viewport": {
+            "w": 1440,
+            "h": 900,
+            "dpr": 1
+          },
+          "hasShot": false,
+          "projectId": "prj_fx_today",
+          "createdAt": "2026-10-30T11:40:00.000Z",
+          "kind": "console",
+          "console": {
+            "level": "error",
+            "origin": "uncaught",
+            "message": "TypeError: Cannot read properties of undefined (reading 'price')",
+            "source": "/src/components/Cart.tsx:42:9",
+            "count": 2,
+            "at": "2026-10-30T11:39:30.000Z"
+          }
+        }
+      ],
+      "submittedAt": "2026-10-30T11:41:00.000Z",
+      "updatedAt": "2026-10-30T11:50:00.000Z",
+      "status": "done",
+      "summary": "Guarded the null price in Cart.tsx and made /api/checkout skip items without a price.",
       "projectId": "prj_fx_today",
       "projectName": "example.com · 30 Oct 2026"
     }

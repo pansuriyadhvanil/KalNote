@@ -50,6 +50,13 @@ const SCENARIOS = {
   // Page tab: the tab's console, its network with a request opened (secrets hidden), and picking + sending.
   page_console: [{}, ['Cannot read properties of undefined', '×2', 'Deprecated: useCartV1', 'Keep across reloads', 'Errors'], ['Page']],
   page_network: [{}, ['/api/checkout', '500', 'Request headers', '<redacted>', 'Copy as cURL', 'price is null for item 7'], ['Page', 'network', '/api/checkout']],
+  // Console/network notes: listed as one-liners, and Review checks them against the page log.
+  log_notes: [{}, ['GET /config.json → 404']],
+  review_log: [
+    { active: 'kn_fixture_logs' },
+    ['Since Claude’s fix', 'Still 500 Internal Server Error', 'Seen ×2 since Claude finished'],
+    ['Review changes'],
+  ],
   page_send: [{}, ['msg:SEND_PAGE_ITEMS'], ['Page', 'css:[aria-label="Select this message"]', 'Send to Claude']],
   // Hovering anything with a title shows the coral tooltip instead of the browser's.
   tooltip: [{}, ['Live mode: send each note as soon as you save it'], [], 'button[aria-label="Live mode"]'],

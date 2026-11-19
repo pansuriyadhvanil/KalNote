@@ -185,6 +185,11 @@ const VARIANTS: Variant[] = [
   { title: 'Page · Network', note: 'a 500, a 404, one in flight', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network' } } },
   { title: 'Page · request detail', note: 'secrets redacted until "Show values"', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network', initialDetail: 7 } } },
   { title: 'Page · picked', note: 'an error + a request, note, Send', tab: 'page', extra: { page: pageFx, pageInit: { initialView: 'network', initialSelected: [3, 7] } } },
+  {
+    title: 'Review · console + network notes',
+    note: 'checked against the page log',
+    extra: { page: pageFx, review: { entry: history.find((h) => h.batchId === 'kn_fixture_logs')!, checks: {} } },
+  },
   { title: 'Page · not recording yet', note: 'tab opened before KalNote', tab: 'page', extra: { page: { ...pageFx, log: { ...pageFx.log, status: 'no_recorder' } } } },
   { title: 'Edit conflict', note: 'saved in another window meanwhile', extra: { notice: 'This note changed in another window. Showing the latest; edit it again if needed.' } },
   {

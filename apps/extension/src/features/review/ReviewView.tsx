@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   afterShotKey,
+  isSpatial,
   type Draft,
   type HistoryEntry,
   type HistoryStatus,
@@ -19,6 +20,8 @@ import {
   type ReviewVerdict,
 } from '@kalnote/shared/messages';
 import { StatusBadge } from '@/features/history/HistoryTab';
+import type { PageLogState } from '@/features/page/PageTab';
+import { failed } from '@/features/page/parts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,6 +43,8 @@ export type ReviewViewProps = {
   checks: Record<string, CheckState>;
   /** Delivery status of the follow-up sent for a note, by annotation id. */
   followUpStatus?: Record<string, HistoryStatus>;
+  /** The active tab's console + network, to check console/network notes against. */
+  pageLog?: PageLogState;
   onBack: () => void;
   onRecheck: (annId: string) => void;
   onRecheckAll: () => void;
@@ -113,6 +118,7 @@ function ReviewCard({
   loadShot,
   checks,
   followUpStatus,
+  pageLog,
   onRecheck,
   onVerdict,
   onFollowUp,
@@ -168,6 +174,9 @@ function ReviewCard({
       <p className='mt-1.5 line-clamp-3 text-sm leading-snug break-words'>{note.note}</p>
       <NoteBadges note={note} className='mt-1.5' />
 
+      {!isSpatial(note.kind) ? (
+        <SinceFix result={sinceFix(note, pageLog, Date.parse(entry.updatedAt) || 0)} onOpen={() => onShow(note.id)} />
+      ) : (
       <div className='mt-2.5 grid grid-cols-2 gap-2'>
         <Shot label='Before' shotKey={note.hasShot ? note.id : null} load={loadShot} onZoom={() => setZoom('before')} empty={<Empty icon={<ImageOffIcon />} text='No screenshot' />} />
         <Shot
@@ -203,6 +212,7 @@ function ReviewCard({
           }
         />
       </div>
+      )}
 
       {writing ? (
         <div className='mt-2.5 space-y-1.5'>
@@ -353,6 +363,62 @@ function Empty({ icon, text, children }: { icon: ReactNode; text: string; childr
       {icon}
       <span>{text}</span>
       {children}
+    </div>
+  );
+}
+
+type FixCheck = { tone: 'ok' | 'bad' | 'idle'; text: string };
+
+/**
+ * A console/network note after Claude's fix, from what the page did since:
+ * the newest same request (method + path) and whether it still fails, or
+ * whether the same message came back. Nothing since: use the page first.
+ */
+export function sinceFix(note: Draft, log: PageLogState | undefined, since: number): FixCheck {
+  if (!log || log.status !== 'ok') {
+    return { tone: 'idle', text: log?.status === 'no_recorder' ? 'Reload the page to check this.' : 'Open the page this came from to check it.' };
+  }
+  const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if (note.network) {
+    const want = note.network;
+    const key = (url: string) => {
+      try {
+        const u = new URL(url);
+        return u.origin + u.pathname;
+      } catch {
+        return url.split(/[?#]/)[0] ?? url;
+      }
+    };
+    const same = log.network.filter((r) => r.id > 0 && !r.pending && r.at > since && r.method === want.method && key(r.url) === key(want.url));
+    const last = same[same.length - 1];
+    if (!last) return { tone: 'idle', text: `${want.method} ${key(want.url).replace(/^https?:\/\/[^/]+/, '')} hasn’t run since Claude finished. Use the page to trigger it.` };
+    if (failed(last)) return { tone: 'bad', text: `Still ${last.error ? 'failing' : last.status}${last.statusText ? ` ${last.statusText}` : ''} · ${time(last.at)}` };
+    return { tone: 'ok', text: `Now ${last.status}${last.statusText ? ` ${last.statusText}` : ''} · ${time(last.at)}` };
+  }
+  if (note.console) {
+    const want = note.console;
+    const n = log.console.filter((c) => c.id > 0 && c.at > since && c.level === want.level && c.message === want.message).length;
+    return n ? { tone: 'bad', text: `Seen ×${n} since Claude finished` } : { tone: 'ok', text: 'Not seen since Claude finished' };
+  }
+  return { tone: 'idle', text: '' };
+}
+
+function SinceFix({ result, onOpen }: { result: FixCheck; onOpen: () => void }) {
+  return (
+    <div
+      className={cn(
+        'mt-2.5 flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs',
+        result.tone === 'ok' && 'border-mint bg-mint-soft/50',
+        result.tone === 'bad' && 'border-destructive/40 bg-destructive/5 text-destructive',
+      )}
+    >
+      <span className='min-w-0 flex-1'>
+        <span className='text-muted-foreground block text-[10px] font-semibold tracking-wide uppercase'>Since Claude’s fix</span>
+        {result.text}
+      </span>
+      <Button size='xs' variant='outline' onClick={onOpen}>
+        Page tab
+      </Button>
     </div>
   );
 }

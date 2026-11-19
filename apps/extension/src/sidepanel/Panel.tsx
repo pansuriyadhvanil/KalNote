@@ -280,6 +280,7 @@ export function Panel(p: PanelProps) {
             pageUrl={state.page.url}
             loadShot={p.loadShot}
             followUpStatus={followUpStatus(p.review.entry, state.history)}
+            pageLog={p.page?.log}
             onBack={a.onCloseReview}
             onRecheck={a.onRecheck}
             onRecheckAll={a.onRecheckAll}

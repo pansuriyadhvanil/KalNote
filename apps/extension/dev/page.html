@@ -93,6 +93,19 @@
               <ul id="menu" hidden><li>Itinerary</li><li>Pricing</li><li>Reviews</li></ul>
             </div>
           </div>
+          <div class="row">
+            <strong>Console &amp; network (0.5):</strong>
+            <button class="btn-small" onclick="console.log('cart opened', { items: 2, total: 185000 })">Log</button>
+            <button class="btn-small" onclick="console.warn('Deprecated: useCartV1 will be removed')">Warn</button>
+            <button class="btn-small" onclick="fetch('./fixtures.json').then((r) => r.json())">JSON fetch (200)</button>
+            <button
+              class="btn-small"
+              onclick="fetch('/api/checkout?coupon=SAVE10', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJl' }, body: JSON.stringify({ items: [{ id: 7, qty: 2 }], password: 'hunter2' }) })"
+            >
+              Failing POST (token)
+            </button>
+            <button class="btn-small" onclick="const x = new XMLHttpRequest(); x.open('GET', './page.html'); x.send()">XHR</button>
+          </div>
           <div>
             <strong>Iframes:</strong>
             <iframe src="./frame.html" title="Same-origin frame"></iframe>

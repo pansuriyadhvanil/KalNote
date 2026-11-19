@@ -12,11 +12,11 @@ Background research and the reasons for this design are in `docs/research.md`.
 | `packages/bridge/src` | `index.ts` (MCP stdio server + channel + tools), `http.ts` (localhost ingress), `store.ts` (one inbox per Claude session: `<project>/.kalnote/sessions/<sessionId>/`, owner.json with `CLAUDE_PID`; 0.3 `batches/` still read), `hook.ts` (UserPromptSubmit fallback), `cli.ts` (`token`, `init`). Built with tsup to `packages/bridge/dist`, all deps bundled. |
 | `apps/extension/src/components/ui` | shadcn components (Base UI flavour, `components.json` at the repo root). Use them as generated; restyle through theme tokens. |
 | `apps/extension/src/components/common` | Reusable **presentational** app components: props in, callbacks out, no `chrome.*`. |
-| `apps/extension/src/features/*` | Screens (notes / history / settings / review) composed from `common` + `ui`. |
+| `apps/extension/src/features/*` | Screens (notes / page / history / settings / review) composed from `common` + `ui`. `page/` is the Console + Network tab. |
 | `apps/extension/src/sidepanel` | `App.tsx` is the **only** place that talks to the service worker (`send()`); `splash/` is self-contained. |
 | `apps/extension/src/background` | Service worker: message router, the **only writer** of storage (IndexedDB via `lib/db.ts` + `state.ts`; settings in `chrome.storage`), capture + crop, bridge client. Panels hear of writes on `BroadcastChannel('kalnote')`, pages via `NOTES_CHANGED`. |
 | `apps/extension/src/content` | Content script (vanilla TS, separate IIFE build): overlay in a closed shadow root, locator, text anchoring. Top frame from the manifest; iframes get it injected on demand (`ensureFrames`). `main-world.ts` is a third IIFE build (`--mode main`): the page-world error recorder, every frame, `document_start`. |
-| `packages/shared/src/{diff,sourcemap}.ts` | Import-free pure helpers (style diff, log folding, stack + source-map decoding), tested directly by Node: `npm run test:shared`. |
+| `packages/shared/src/{diff,sourcemap,sessions,redact,curl}.ts` | Import-free pure helpers (style diff, log folding, stack + source-map decoding, session picking, secret redaction, curl replay), tested directly by Node: `npm run test:shared`. |
 | `apps/extension/dev` | `fixtures.html` (every UI state from `fixtures.json`) and `page.html` (capture test page). Never shipped. |
 
 ## Commands (repo root)
@@ -46,6 +46,7 @@ The root package (`kalnote-repo`) is private. The bridge is published to npm as 
 - **Async `onMessage` listeners** must `return true`.
 - **New message types:** update `packages/shared/src/messages.ts` and both the sender and the receiver.
 - **New wire fields:** the bridge schema is `.strict()`. Gate them with `bridgeCaps()` / `V3_FIELDS` in `background/bridge.ts` so older bridges still accept the batch.
+- **Console & network log:** it lives only in the page world's memory (`main-world.ts`) and the open panel's state. Never write it to storage. Anything that leaves the browser goes through `redact.ts` unless the user pressed **Show values** for that item.
 - **Page-world data** (`main-world.ts`, `readSourceHint`) is page-controlled: sanitise it (`dedupeLogs`) and keep it inside fenced/code blocks in the Markdown.
 - **UI changes:** add or update the state in `apps/extension/dev/fixtures.json` / `fixtures.tsx` so every screen can be reviewed without the extension.
 

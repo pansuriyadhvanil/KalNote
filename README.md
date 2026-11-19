@@ -56,6 +56,18 @@ You need Node 20 or later, Chrome 116 or later, and Claude Code signed in with c
 4. Select notes (one page or several) and click **Send to Claude**. The bar then tracks the batch; **History** keeps every batch, with *Copy as Markdown* and *Send again*.
 5. You can also copy notes instead of sending them. **Copy** next to Send copies the selected notes, and the copy icon on each note row copies just that note. Copies are Markdown you can paste into any AI tool or ticket, and they end with a small KalNote / Kalki Solutions signature. Copy works even when Claude Code isn't running.
 
+### Console & Network (0.5)
+
+The **Page** tab shows what the current tab logged and requested, recorded from the moment the page loaded (reload pages that were open before KalNote). Settings moved to the gear in the header.
+
+- **Console:** errors, warnings and logs, including uncaught errors and unhandled rejections. Repeats fold into one line (×N); click a line for its stack.
+- **Network:** every fetch and XHR, with status, timing and size. Click one for headers, request and response bodies, **Copy as cURL** and **Copy response**.
+- **Pick and send:** tick lines and requests, add a note if you like, then **Send to Claude** (same session chooser as Notes) or **Add to notes** to send them later with UI notes. Claude gets the message and stack, or the request, both bodies and a runnable `curl`.
+- **Secrets stay hidden:** auth headers, cookies and token-looking fields show as `<redacted>`, and are sent that way, unless you press **Show values** on that request.
+- **Nothing is stored:** the log lives in the tab's memory (the last 500 console lines and 300 requests; bodies cut at 50 KB). Only what you send leaves the browser. **Settings → Capture → Console & network** turns it off (errors are still kept for UI notes).
+- **Review** checks console and network notes against what the page did since Claude finished: "Now 200 OK", "Still 500", or "Seen ×3 since".
+- Console and network notes need bridge 0.5.0; an older session says to restart Claude Code instead of dropping them.
+
 ### Several Claude sessions, tabs and windows (0.4)
 
 Needs bridge 0.4.0 or later for the session parts.
@@ -99,6 +111,8 @@ Notes are filed into projects, shown one at a time with the picker at the top of
 | Sent, but it stays **waiting for Claude** | The channel didn't register: the flag is missing, org policy blocks it, or it's a runtime issue. Type any prompt in Claude Code and the hook attaches the batch. If you're on the v2 MCP runtime, try `"env": { "MCP_PROTOCOL_NEGOTIATION": "legacy" }` in `.claude/settings.json`. |
 | **Token rejected** | Paste the output of `node packages/bridge/dist/cli.js token` (or `npm run token`) into Settings. |
 | Panel says it can't annotate the page | Chrome blocks extensions on `chrome://` pages, the Web Store and the PDF viewer. For `file://` pages, enable *Allow access to file URLs* on the extension card. |
+| Page tab says "Reload the page to start recording" | The page was open before KalNote was installed or updated. Reload it. |
+| A console or network note won't send ("needs 0.5") | That Claude Code session runs an older bridge. Update `kalnote` (or rebuild this repo) and restart Claude Code there. |
 | Send asks "Which Claude session?" every time | Two sessions run in that folder with the same account. Tick **Remember for this project**, or pick one in the project's **Send notes to**. |
 | Notes sent with channels off never arrive | The prompt hook delivers only the batches of its own session. If `CLAUDE_PID` isn't set where the hook runs, it delivers only while that is the only session in the folder (check the bridge's stderr). |
 | Debug the bridge | `claude --debug --dangerously-load-development-channels server:kalnote`, then read `~/.claude/debug/<session-id>.txt`. The bridge logs only to stderr. |
